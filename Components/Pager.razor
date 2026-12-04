@@ -1,0 +1,83 @@
+﻿@*
+ Copyright (c) 2026 Mark A. Olbert
+ https://www.JumpForJoySoftware.com
+ Pager.razor
+
+ This file is part of JumpForJoy Software's BlazorEmailBased package.
+ 
+ BlazorEmailBased is free software: you can redistribute it and/or modify it 
+ under the terms of the GNU General Public License as published by the 
+ Free Software Foundation, either version 3 of the License, or 
+ (at your option) any later version.
+ 
+ BlazorEmailBased is distributed in the hope that it will be useful, but 
+ WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY 
+ or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License 
+ for more details.
+ 
+ You should have received a copy of the GNU General Public License along 
+ with BlazorEmailBased. If not, see <https://www.gnu.org/licenses/>.
+*@
+
+@typeparam TItem
+
+@if (Items.Count > ItemsPerPage)
+{
+    <div class="pagination">
+        <div>
+            @if( PageNum > 0 )
+            {
+                <span class="paging" @onclick="async () => await ChangePageAsync( -PageNum )">|&lt;&nbsp;</span>
+                <span class="paging" @onclick="async () => await ChangePageAsync( -1 )">&lt;</span>
+            }
+            else
+            {
+                <span class="non-paging">|&lt;&nbsp;</span>
+                <span class="non-paging">&lt;</span>
+            }
+        </div>
+
+        <div>
+            @if( PageNum < ( Items.Count - 1 ) / ItemsPerPage )
+            {
+                <span class="paging" @onclick="async () => await ChangePageAsync( 1 )">&gt;&nbsp;</span>
+                <span class="paging" @onclick="async () => await ChangePageAsync( ( Items.Count - 1 ) / ItemsPerPage )">&gt;|</span>
+            }
+            else
+            {
+                <span class="non-paging">&gt;&nbsp;</span>
+                <span class="non-paging">&gt;|</span>
+            }
+        </div>
+    </div>
+}
+
+
+@code {
+    public const int DefaultItemsPerPage = 5;
+
+    [ Parameter ]
+    public List<TItem> Items { get; set; } = [];
+
+    [ Parameter ]
+    public int ItemsPerPage
+    {
+        get;
+        set => field = value <= 0 ? DefaultItemsPerPage : value;
+    } = DefaultItemsPerPage;
+
+    [ Parameter ]
+    public int PageNum { get; set; }
+
+    [ Parameter ]
+    public EventCallback<int> PageNumChanged { get; set; }
+
+    private async Task ChangePageAsync(int delta)
+    {
+        PageNum += delta;
+
+        await PageNumChanged.InvokeAsync( PageNum );
+
+        StateHasChanged();
+    }
+}
