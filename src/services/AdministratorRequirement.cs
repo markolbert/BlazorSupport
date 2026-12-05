@@ -21,7 +21,7 @@
 
 using Microsoft.AspNetCore.Authorization;
 
-namespace J4JSoftware.BlazorEmailBased.Services;
+namespace J4JSoftware.BlazorSupport.Services;
 
 public sealed class AdministratorRequirement : IAuthorizationRequirement
 {

@@ -21,29 +21,31 @@
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Extensions.Options;
 
-namespace J4JSoftware.BlazorEmailBased.Services;
+namespace J4JSoftware.BlazorSupport.Services;
 
-public sealed class AdministratorAuthorizationHandler<TUser> : AuthorizationHandler<AdministratorRequirement>,
+public abstract class AdministratorAuthorizationHandlerBase<TUser, TUserKey, TSettings> : AuthorizationHandler<AdministratorRequirement>,
     IDisposable
-    where TUser : IdentityUser<int>, IAdministrator
+    where TUser : IdentityUser<TUserKey>, IAdministrator
+    where TUserKey : struct, IEquatable<TUserKey>
+    where TSettings : SiteSettingsBase
 {
     private readonly UserManager<TUser> _userManager;
-    private readonly IDisposable? _changeSubscription;
+    private readonly SiteSettingsService<TSettings> _siteSettingsService;
 
-    private bool _routeLoginsToAdminEmail;
-
-    public AdministratorAuthorizationHandler(
+    protected AdministratorAuthorizationHandlerBase(
         UserManager<TUser> userManager,
-        IOptionsMonitor<SiteSettings> optionsMonitor
+        SiteSettingsService<TSettings> siteSettingsService
     )
     {
         _userManager = userManager;
+        _siteSettingsService = siteSettingsService;
 
-        _routeLoginsToAdminEmail = optionsMonitor.CurrentValue.RouteLoginsToAdminEmail;
+        _siteSettingsService.Changed += SiteSettingsServiceOnChanged;
+    }
 
-        _changeSubscription = optionsMonitor.OnChange( x => { _routeLoginsToAdminEmail = x.RouteLoginsToAdminEmail; } );
+    protected virtual void SiteSettingsServiceOnChanged()
+    {
     }
 
     protected override async Task HandleRequirementAsync(
@@ -56,13 +58,16 @@ public sealed class AdministratorAuthorizationHandler<TUser> : AuthorizationHand
 
         var member = await _userManager.GetUserAsync( context.User );
 
-        if( member?.IsAdministrator == true && !_routeLoginsToAdminEmail )
+        if( member != null && MeetsAdministratorRequirement( member ) )
             context.Succeed( requirement );
     }
 
+    protected virtual bool MeetsAdministratorRequirement(TUser member) => member.IsAdministrator;
+
     public void Dispose()
     {
+        GC.SuppressFinalize(this);
         _userManager.Dispose();
-        _changeSubscription?.Dispose();
+        _siteSettingsService.Dispose();
     }
 }
