@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/externals/" />
+  <Folder Name="/externals/docs/">
+    <File Path="LICENSE" />
+  </Folder>
+  <Project Path="src/BlazorSupport.csproj" />
+</Solution>

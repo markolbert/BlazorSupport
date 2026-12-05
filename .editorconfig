@@ -1,0 +1,31 @@
+root = true
+
+[*]
+
+# Microsoft .NET properties
+dotnet_separate_import_directive_groups = true
+
+# ReSharper properties
+resharper_align_first_arg_by_paren = true
+resharper_align_multiline_binary_expressions_chain = true
+resharper_align_multiline_binary_patterns = true
+resharper_align_multiline_extends_list = true
+resharper_align_multiline_parameter = true
+resharper_align_multiline_statement_conditions = false
+resharper_align_multiline_type_parameter_constraints = true
+resharper_align_multiline_type_parameter_list = true
+resharper_align_multiple_declaration = true
+resharper_blank_lines_between_using_groups = 2
+resharper_check_namespace_highlighting = none
+resharper_csharp_max_line_length = 90
+resharper_indent_type_constraints = false
+resharper_keep_existing_linebreaks = false
+resharper_outdent_binary_ops = false
+resharper_special_else_if_treatment = true
+resharper_wrap_before_lambda_and_anonymous_function_declaration_lpar = true
+resharper_wrap_before_primary_constructor_declaration_lpar = true
+
+[*.cs]
+dotnet_style_namespace_match_folder = false
+dotnet_diagnostic.IDE0130.severity = none
+
