@@ -7,6 +7,57 @@
 		<BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
 	</PropertyGroup>
 
+	<!-- Start package metadata -->
+	
+	<PropertyGroup>
+		<PackageId>J4JSoftware.BlazorSupport</PackageId>
+		<VersionPrefix>0.5.0</VersionPrefix>
+		<Authors>Mark A. Olbert</Authors>
+		<Description>Support components and utilities for Blazor applications</Description>
+	</PropertyGroup>
+
+	<PropertyGroup>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<None Include="..\README.md" Pack="true" PackagePath="\" />
+	</ItemGroup>
+	
+	<!-- Active when building/packing in Debug or with -p:LocalDev=true -->
+	<PropertyGroup Condition="'$(Configuration)' == 'Debug' OR '$(LocalDev)' == 'true'">
+		<GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+		<LocalNuGetFeed>C:\Programming\LocalNuGet</LocalNuGetFeed>
+		<PackageOutputPath>$(LocalNuGetFeed)</PackageOutputPath>
+		<VersionSuffix>local.$([System.DateTime]::UtcNow.ToString('yyyyMMddHHmmss'))</VersionSuffix>
+		<!-- Explicitly set Version in case an imported props file or template set <Version> -->
+		<Version>$(VersionPrefix)-$(VersionSuffix)</Version>
+		<!-- Embeds the .pdb directly inside the compiled .dll inside the .nupkg -->
+		<DebugType>embedded</DebugType>
+	</PropertyGroup>
+
+	<!-- ReSharper disable UnknownItemGroup -->
+	<Target Name="PruneOldLocalNuGetPackages"
+	        AfterTargets="Pack"
+	        Condition="'$(Configuration)' == 'Debug' OR '$(LocalDev)' == 'true'">
+		<CreateItem Include="$(LocalNuGetFeed)\$(PackageId).*-local.*.nupkg"
+		            Exclude="$(LocalNuGetFeed)\$(PackageId).$(Version).nupkg">
+			<Output TaskParameter="Include" ItemName="_OldLocalNupkgs" />
+		</CreateItem>
+
+		<CreateItem Include="$([System.IO.Directory]::GetDirectories('$(NuGetPackageRoot)$(PackageId.ToLowerInvariant())', '*-local.*'))"
+		            Condition="Exists('$(NuGetPackageRoot)$(PackageId.ToLowerInvariant())')"
+		            Exclude="$(NuGetPackageRoot)$(PackageId.ToLowerInvariant())\$(Version)">
+			<Output TaskParameter="Include" ItemName="_OldLocalCacheDirs" />
+		</CreateItem>
+
+		<Message Importance="High" Text="Keeping $(PackageId).$(Version).nupkg; deleting @(_OldLocalNupkgs)" />
+		<Delete Files="@(_OldLocalNupkgs)" ContinueOnError="true" />
+		<RemoveDir Directories="@(_OldLocalCacheDirs)" ContinueOnError="true" />
+	</Target>
+
+	<!-- End package metadata -->
+
 	<ItemGroup>
 		<FrameworkReference Include="Microsoft.AspNetCore.App" />
 	</ItemGroup>
