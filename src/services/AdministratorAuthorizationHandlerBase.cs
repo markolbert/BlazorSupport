@@ -31,7 +31,6 @@ public abstract class AdministratorAuthorizationHandlerBase<TUser, TUserKey, TSe
     where TSettings : SiteSettingsBase
 {
     private readonly UserManager<TUser> _userManager;
-    private readonly SiteSettingsService<TSettings> _siteSettingsService;
 
     protected AdministratorAuthorizationHandlerBase(
         UserManager<TUser> userManager,
@@ -39,10 +38,12 @@ public abstract class AdministratorAuthorizationHandlerBase<TUser, TUserKey, TSe
     )
     {
         _userManager = userManager;
-        _siteSettingsService = siteSettingsService;
+        SiteSettingsService = siteSettingsService;
 
-        _siteSettingsService.Changed += SiteSettingsServiceOnChanged;
+        SiteSettingsService.Changed += SiteSettingsServiceOnChanged;
     }
+
+    protected SiteSettingsService<TSettings> SiteSettingsService { get; }
 
     protected virtual void SiteSettingsServiceOnChanged()
     {
@@ -68,6 +69,6 @@ public abstract class AdministratorAuthorizationHandlerBase<TUser, TUserKey, TSe
     {
         GC.SuppressFinalize(this);
         _userManager.Dispose();
-        _siteSettingsService.Dispose();
+        SiteSettingsService.Dispose();
     }
 }
