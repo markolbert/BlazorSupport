@@ -2,6 +2,15 @@
   <Folder Name="/externals/" />
   <Folder Name="/externals/docs/">
     <File Path="LICENSE" />
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/externals/docs/api/">
+    <File Path="docs/api/calendar-args.md" />
+    <File Path="docs/api/calendar-css.md" />
+    <File Path="docs/api/calendar-day.md" />
+    <File Path="docs/api/calendar.md" />
+    <File Path="docs/api/day-state.md" />
+    <File Path="docs/api/dow-clicked-args.md" />
   </Folder>
   <Project Path="src/BlazorSupport.csproj" />
 </Solution>
