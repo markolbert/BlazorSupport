@@ -31,6 +31,7 @@ where TSettings: SiteSettingsBase, IMaintenanceModeSupported
     private readonly RequestDelegate _next;
 
     private bool _maintenanceModeEnabled;
+    private string _maintenanceLink;
 
     public MaintenanceMiddleware(
         RequestDelegate next,
@@ -41,6 +42,7 @@ where TSettings: SiteSettingsBase, IMaintenanceModeSupported
         _siteSettingsService = siteSettingsService;
 
         _maintenanceModeEnabled = _siteSettingsService.Current.MaintenanceModeEnabled;
+        _maintenanceLink = _siteSettingsService.Current.MaintenanceLink;
 
         _siteSettingsService.Changed += SiteSettingsServiceOnChanged;
     }
@@ -48,35 +50,76 @@ where TSettings: SiteSettingsBase, IMaintenanceModeSupported
     private void SiteSettingsServiceOnChanged()
     {
         // ReSharper disable once RedundantCheckBeforeAssignment
-        if( _siteSettingsService.Current.MaintenanceModeEnabled != _maintenanceModeEnabled )
-            _maintenanceModeEnabled = _siteSettingsService.Current.MaintenanceModeEnabled;
+        if( _siteSettingsService.Current.MaintenanceModeEnabled == _maintenanceModeEnabled )
+            return;
+
+        _maintenanceModeEnabled = _siteSettingsService.Current.MaintenanceModeEnabled;
+        _maintenanceLink = _siteSettingsService.Current.MaintenanceLink;
     }
 
-    public async Task InvokeAsync( HttpContext context )
+    public async Task InvokeAsync(HttpContext context)
     {
-        if( _maintenanceModeEnabled )
+        if (_maintenanceModeEnabled)
         {
             // Block SignalR connections to drop active users and prevent reconnections
-            if( context.Request.Path.StartsWithSegments( "/_blazor" ) )
+            if (context.Request.Path.StartsWithSegments("/_blazor"))
             {
                 context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                 return;
             }
 
             // Allow the static maintenance page to load
-            if (context.Request.Path.Equals("/Static/maintenance.html", StringComparison.OrdinalIgnoreCase))
+            if (context.Request.Path.Equals(_maintenanceLink, StringComparison.OrdinalIgnoreCase))
+            {
+                await _next(context);
+                return;
+            }
+
+            // Allow MapStaticAssets() endpoints (CSS, JS, fonts, etc.) to execute at the end of the pipeline
+            var endpoint = context.GetEndpoint();
+
+            var isStaticAsset = (endpoint?.DisplayName?.StartsWith("StaticAsset", StringComparison.OrdinalIgnoreCase) ?? false)
+                                || Path.HasExtension(context.Request.Path.Value);
+
+            if (isStaticAsset)
             {
                 await _next(context);
                 return;
             }
 
             // Redirect all other traffic to the static page
-            context.Response.Redirect( "/Static/maintenance.html" );
+            context.Response.Redirect(_maintenanceLink);
             return;
         }
 
-        await _next( context );
+        await _next(context);
     }
+
+    //public async Task InvokeAsync( HttpContext context )
+    //{
+    //    if( _maintenanceModeEnabled )
+    //    {
+    //        // Block SignalR connections to drop active users and prevent reconnections
+    //        if( context.Request.Path.StartsWithSegments( "/_blazor" ) )
+    //        {
+    //            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+    //            return;
+    //        }
+
+    //        // Allow the static maintenance page to load
+    //        if (context.Request.Path.Equals(_maintenanceLink, StringComparison.OrdinalIgnoreCase))
+    //        {
+    //            await _next(context);
+    //            return;
+    //        }
+
+    //        // Redirect all other traffic to the static page
+    //        context.Response.Redirect( _maintenanceLink );
+    //        return;
+    //    }
+
+    //    await _next( context );
+    //}
 
     public void Dispose()
     {
