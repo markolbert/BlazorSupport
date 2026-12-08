@@ -24,4 +24,5 @@ namespace J4JSoftware.BlazorSupport.Services;
 public interface IMaintenanceModeSupported
 {
     public bool MaintenanceModeEnabled { get; }
+    public string MaintenanceLink { get; }
 }
