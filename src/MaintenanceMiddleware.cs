@@ -94,33 +94,6 @@ where TSettings: SiteSettingsBase, IMaintenanceModeSupported
 
         await _next(context);
     }
-
-    //public async Task InvokeAsync( HttpContext context )
-    //{
-    //    if( _maintenanceModeEnabled )
-    //    {
-    //        // Block SignalR connections to drop active users and prevent reconnections
-    //        if( context.Request.Path.StartsWithSegments( "/_blazor" ) )
-    //        {
-    //            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
-    //            return;
-    //        }
-
-    //        // Allow the static maintenance page to load
-    //        if (context.Request.Path.Equals(_maintenanceLink, StringComparison.OrdinalIgnoreCase))
-    //        {
-    //            await _next(context);
-    //            return;
-    //        }
-
-    //        // Redirect all other traffic to the static page
-    //        context.Response.Redirect( _maintenanceLink );
-    //        return;
-    //    }
-
-    //    await _next( context );
-    //}
-
     public void Dispose()
     {
         GC.SuppressFinalize(this);
