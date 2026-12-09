@@ -34,6 +34,7 @@
 		<Version>$(VersionPrefix)-$(VersionSuffix)</Version>
 		<!-- Embeds the .pdb directly inside the compiled .dll inside the .nupkg -->
 		<DebugType>embedded</DebugType>
+		<DebugSymbols>true</DebugSymbols>
 	</PropertyGroup>
 
 	<!-- ReSharper disable UnknownItemGroup -->
