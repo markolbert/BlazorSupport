@@ -29,20 +29,21 @@ where TSettings: SiteSettingsBase, IMaintenanceModeSupported
 {
     private readonly SiteSettingsService<TSettings> _siteSettingsService;
     private readonly RequestDelegate _next;
+    private readonly string _maintenanceLink;
 
     private bool _maintenanceModeEnabled;
-    private string _maintenanceLink;
 
     public MaintenanceMiddleware(
         RequestDelegate next,
-        SiteSettingsService<TSettings> siteSettingsService
+        SiteSettingsService<TSettings> siteSettingsService,
+        string maintenanceLink
     )
     {
         _next = next;
         _siteSettingsService = siteSettingsService;
+        _maintenanceLink = maintenanceLink;
 
         _maintenanceModeEnabled = _siteSettingsService.Current.MaintenanceModeEnabled;
-        _maintenanceLink = _siteSettingsService.Current.MaintenanceLink;
 
         _siteSettingsService.Changed += SiteSettingsServiceOnChanged;
     }
@@ -54,7 +55,6 @@ where TSettings: SiteSettingsBase, IMaintenanceModeSupported
             return;
 
         _maintenanceModeEnabled = _siteSettingsService.Current.MaintenanceModeEnabled;
-        _maintenanceLink = _siteSettingsService.Current.MaintenanceLink;
     }
 
     public async Task InvokeAsync(HttpContext context)
