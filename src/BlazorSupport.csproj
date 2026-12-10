@@ -38,17 +38,12 @@
 	</PropertyGroup>
 
 	<!-- ReSharper disable UnknownItemGroup -->
-	<Target Name="PruneOldLocalNuGetPackages"
-	        AfterTargets="Pack"
-	        Condition="'$(Configuration)' == 'Debug' OR '$(LocalDev)' == 'true'">
-		<CreateItem Include="$(LocalNuGetFeed)\$(PackageId).*-local.*.nupkg"
-		            Exclude="$(LocalNuGetFeed)\$(PackageId).$(Version).nupkg">
+	<Target Name="PruneOldLocalNuGetPackages" AfterTargets="Pack" Condition="'$(Configuration)' == 'Debug' OR '$(LocalDev)' == 'true'">
+		<CreateItem Include="$(LocalNuGetFeed)\$(PackageId).*-local.*.nupkg" Exclude="$(LocalNuGetFeed)\$(PackageId).$(Version).nupkg">
 			<Output TaskParameter="Include" ItemName="_OldLocalNupkgs" />
 		</CreateItem>
 
-		<CreateItem Include="$([System.IO.Directory]::GetDirectories('$(NuGetPackageRoot)$(PackageId.ToLowerInvariant())', '*-local.*'))"
-		            Condition="Exists('$(NuGetPackageRoot)$(PackageId.ToLowerInvariant())')"
-		            Exclude="$(NuGetPackageRoot)$(PackageId.ToLowerInvariant())\$(Version)">
+		<CreateItem Include="$([System.IO.Directory]::GetDirectories('$(NuGetPackageRoot)$(PackageId.ToLowerInvariant())', '*-local.*'))" Condition="Exists('$(NuGetPackageRoot)$(PackageId.ToLowerInvariant())')" Exclude="$(NuGetPackageRoot)$(PackageId.ToLowerInvariant())\$(Version)">
 			<Output TaskParameter="Include" ItemName="_OldLocalCacheDirs" />
 		</CreateItem>
 
@@ -65,8 +60,8 @@
 
 	<ItemGroup>
 		<PackageReference Include="Azure.Identity" Version="1.21.0" />
-		<PackageReference Include="MailKit" Version="5.0.0" />
-		<PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.0" />
+		<PackageReference Include="MailKit" Version="5.1.0" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
 		<PackageReference Include="Microsoft.Graph" Version="6.12.0" />
 	</ItemGroup>
 
