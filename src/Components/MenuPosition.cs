@@ -1,4 +1,4 @@
-﻿namespace J4JSoftware.BlazorSupport;
+﻿namespace J4JSoftware.BlazorSupport.Components;
 
 public enum MenuPosition
 {

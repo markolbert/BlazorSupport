@@ -19,7 +19,7 @@ public partial class NavMenuTree
     public List<MenuItem> Items { get; set; } = [];
 
     [ Parameter ]
-    public MenuOrientation Orientation { get; set; } = MenuOrientation.Vertical;
+    public MenuPosition Position { get; set; } = MenuPosition.Left;
 
     [ Parameter ]
     public bool IsRoot { get; set; } = true;
@@ -52,13 +52,13 @@ public partial class NavMenuTree
 
         NavigationManager.LocationChanged += OnLocationChanged;
 
-        if( Orientation == MenuOrientation.Vertical )
+        if( Position == MenuPosition.Top )
             ExpandActiveBranch( Items );
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender || !IsRoot || Orientation != MenuOrientation.Horizontal)
+        if (!firstRender || !IsRoot || Position != MenuPosition.Top)
             return;
 
         try
@@ -192,7 +192,7 @@ public partial class NavMenuTree
     {
         _currentRelativeUri = GetNormalizedRelativeUri( e.Location );
 
-        if( Orientation == MenuOrientation.Horizontal )
+        if( Position == MenuPosition.Top )
             CollapseRecursive( Items );
         else ExpandActiveBranch( Items );
 
@@ -203,7 +203,7 @@ public partial class NavMenuTree
     {
         var shouldExpand = !item.IsExpanded;
 
-        if( shouldExpand && IsRoot && Orientation == MenuOrientation.Horizontal )
+        if( shouldExpand && IsRoot && Position == MenuPosition.Top )
         {
             // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator
             foreach( var sibling in Items )
@@ -223,14 +223,14 @@ public partial class NavMenuTree
 
     private void HandleLeafClick()
     {
-        if( Orientation == MenuOrientation.Horizontal )
+        if( Position == MenuPosition.Top )
             CollapseRecursive( Items );
     }
 
-    private string GetSeparatorClass() => Orientation switch
+    private string GetSeparatorClass() => Position switch
     {
-        MenuOrientation.Horizontal when !IsRoot => "dropdown-divider",
-        MenuOrientation.Horizontal => "vr mx-2 my-auto opacity-25 d-none d-sm-block",
+        MenuPosition.Top when !IsRoot => "dropdown-divider",
+        MenuPosition.Top => "vr mx-2 my-auto opacity-25 d-none d-sm-block",
         _ => "my-2 border-top opacity-25"
     };
 
@@ -330,23 +330,23 @@ public partial class NavMenuTree
 
     private string GetListClass() =>
 #pragma warning disable CS8524 // The switch expression does not handle some values of its input type (it is not exhaustive) involving an unnamed enum value.
-        Orientation switch
+        Position switch
 #pragma warning restore CS8524 // The switch expression does not handle some values of its input type (it is not exhaustive) involving an unnamed enum value.
         {
-            MenuOrientation.Vertical when IsRoot => "nav flex-column nav-pills",
-            MenuOrientation.Vertical =>
+            MenuPosition.Right or MenuPosition.Left when IsRoot => "nav flex-column nav-pills",
+            MenuPosition.Right or MenuPosition.Left =>
                 "nav flex-column ms-3 ps-2 border-start border-secondary-subtle",
-            MenuOrientation.Horizontal when IsRoot =>
+            MenuPosition.Top when IsRoot =>
                 "navbar-nav flex-row flex-wrap gap-1",
-            MenuOrientation.Horizontal => "dropdown-menu show"
+            MenuPosition.Top => "dropdown-menu show"
         };
 
     private string GetItemClass( MenuItem item ) =>
-        Orientation switch
+        Position switch
         {
-            MenuOrientation.Horizontal when IsRoot && item.HasChildren =>
+            MenuPosition.Top when IsRoot && item.HasChildren =>
                 "nav-item dropdown position-relative",
-            MenuOrientation.Horizontal when !IsRoot && item.HasChildren =>
+            MenuPosition.Top when !IsRoot && item.HasChildren =>
                 "dropdown-submenu position-relative",
             _ => "nav-item"
         };
@@ -356,11 +356,11 @@ public partial class NavMenuTree
         var expanded = item.IsExpanded ? "show" : "";
         var activeParent = ContainsActiveRoute( item ) ? "active-parent" : "";
 
-        return Orientation switch
+        return Position switch
         {
-            MenuOrientation.Horizontal when IsRoot =>
+            MenuPosition.Top when IsRoot =>
                 $"nav-link dropdown-toggle d-flex align-items-center {expanded} {activeParent}",
-            MenuOrientation.Horizontal =>
+            MenuPosition.Top =>
                 $"dropdown-item dropdown-toggle d-flex align-items-center w-100 text-start {expanded} {activeParent}",
             _ =>
                 $"nav-link d-flex align-items-center w-100 text-start {expanded} {activeParent}"
@@ -368,7 +368,7 @@ public partial class NavMenuTree
     }
 
     private string GetLinkClass() =>
-        Orientation == MenuOrientation.Horizontal && !IsRoot
+        Position == MenuPosition.Top && !IsRoot
             ? "dropdown-item d-flex align-items-center"
             : "nav-link d-flex align-items-center";
 }
