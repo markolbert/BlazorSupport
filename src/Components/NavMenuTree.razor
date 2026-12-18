@@ -1,0 +1,64 @@
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.AspNetCore.Components.Web
+@using static Microsoft.AspNetCore.Components.Web.RenderMode
+@using Microsoft.JSInterop
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@inject IAuthorizationService AuthorizationService
+@inject IJSRuntime Js
+@inject NavigationManager NavigationManager
+
+<ul @ref="_rootElement" class="@GetListClass()">
+    @foreach (var item in Items.Where(_visibleItems.Contains))
+    {
+        @if (item.IsSeparator)
+        {
+            <li role="separator">
+                <hr class="@GetSeparatorClass()" />
+            </li>
+
+            continue;
+        }
+        
+        <li class="@GetItemClass(item)">
+            @if (item.HasChildren)
+            {
+                <button type="button"
+                        class="@GetToggleClass(item)"
+                        @onclick="() => Toggle(item)"
+                        aria-expanded="@item.IsExpanded">
+                    @if (!string.IsNullOrEmpty(item.IconCssClass))
+                    {
+                        <span class="@item.IconCssClass" aria-hidden="true"></span>
+                    }
+                    <span class="flex-grow-1">@item.Title</span>
+                </button>
+
+                @if (item.IsExpanded)
+                {
+                    <NavMenuTree Items="item.Children"
+                                 Orientation="Orientation"
+                                 IsRoot="false" />
+                }
+            }
+            else if (item.CustomContent is not null)
+            {
+                @item.CustomContent
+            }
+            else
+            {
+                <NavLink href="@item.Href"
+                         class="@GetLinkClass()"
+                         Match="NavLinkMatch.All"
+                         @onclick="HandleLeafClick">
+                    @if (!string.IsNullOrEmpty(item.IconCssClass))
+                    {
+                        <span class="@item.IconCssClass" aria-hidden="true"></span>
+                    }
+                    <span>@item.Title</span>
+                </NavLink>
+            }
+        </li>
+    }
+</ul>

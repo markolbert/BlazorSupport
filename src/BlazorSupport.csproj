@@ -72,4 +72,13 @@
 	<ItemGroup>
 	  <None Include="..\..\..\licenses\GPLv3-2026.licenseheader" Link="GPLv3-2026.licenseheader" />
 	</ItemGroup>
+
+	<!-- enables dynamic resolution of Javascript modules -->
+	<ItemGroup>
+		<AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+			<_Parameter1>PackageId</_Parameter1>
+			<_Parameter2>$(PackageId)</_Parameter2>
+		</AssemblyAttribute>
+	</ItemGroup>
+
 </Project>
