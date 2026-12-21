@@ -10,7 +10,7 @@
 @inject NavigationManager NavigationManager
 
 <ul @ref="_rootElement" class="@GetListClass()">
-    @foreach (var item in Items.Where(_visibleItems.Contains))
+    @foreach (var item in Items.ToRoot().Flatten().Where(_visibleItems.Contains))
     {
         @if (item.IsSeparator)
         {
