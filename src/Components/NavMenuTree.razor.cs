@@ -1,7 +1,5 @@
 ﻿using System.Security.Claims;
 using System.Reflection;
-using System.Runtime.CompilerServices;
-
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
@@ -17,7 +15,7 @@ public partial class NavMenuTree
     private Task<AuthenticationState>? AuthStateTask { get; set; }
 
     [ Parameter, EditorRequired ]
-    public MenuItems Items { get; set; } = new();
+    public List<MenuItem> Items { get; set; } = [];
 
     [ Parameter ]
     public MenuPosition Position { get; set; } = MenuPosition.Left;
@@ -26,7 +24,6 @@ public partial class NavMenuTree
     public bool IsRoot { get; set; } = true;
 
     private ClaimsPrincipal? _user;
-    private readonly List<MenuItem> _flattenedItems = [];
     private readonly HashSet<MenuItem> _visibleItems = [];
     private ElementReference _rootElement;
     private IJSObjectReference? _jsModule;
@@ -54,11 +51,8 @@ public partial class NavMenuTree
 
         NavigationManager.LocationChanged += OnLocationChanged;
 
-        _flattenedItems.Clear();
-        _flattenedItems.AddRange(Items.ToRoot().Flatten());
-
         if( Position == MenuPosition.Top )
-            ExpandActiveBranch( _flattenedItems);
+            ExpandActiveBranch( Items );
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -107,7 +101,7 @@ public partial class NavMenuTree
 
         var filtered = new List<MenuItem>();
 
-        foreach (var item in _flattenedItems)
+        foreach (var item in Items)
         {
             if (item.IsSeparator)
             {
@@ -126,7 +120,7 @@ public partial class NavMenuTree
             if (item.HasChildren &&
                 string.IsNullOrEmpty(item.Href) &&
                 item.CustomContent is null &&
-                !await HasAnyVisibleDescendantAsync(item.Children.Items))
+                !await HasAnyVisibleDescendantAsync(item.Children))
                 continue;
 
             filtered.Add(item);
@@ -154,7 +148,7 @@ public partial class NavMenuTree
             if (!child.HasChildren || !string.IsNullOrEmpty(child.Href) || child.CustomContent is not null)
                 return true;
 
-            if (await HasAnyVisibleDescendantAsync(child.Children.Items))
+            if (await HasAnyVisibleDescendantAsync(child.Children))
                 return true;
         }
 
@@ -182,13 +176,13 @@ public partial class NavMenuTree
                 return false;
         }
 
-        if( string.IsNullOrWhiteSpace( item.Policy ) )
+        if( string.IsNullOrWhiteSpace( item.Policies ) )
             return true;
 
         if (_user is null)
             return false;
 
-        var authResult = await AuthorizationService.AuthorizeAsync(_user, item.Policy);
+        var authResult = await AuthorizationService.AuthorizeAsync(_user, item.Policies);
 
         return authResult.Succeeded;
     }
@@ -198,8 +192,8 @@ public partial class NavMenuTree
         _currentRelativeUri = GetNormalizedRelativeUri( e.Location );
 
         if( Position == MenuPosition.Top )
-            CollapseRecursive( _flattenedItems );
-        else ExpandActiveBranch( _flattenedItems );
+            CollapseRecursive( Items );
+        else ExpandActiveBranch( Items );
 
         StateHasChanged();
     }
@@ -211,7 +205,7 @@ public partial class NavMenuTree
         if( shouldExpand && IsRoot && Position == MenuPosition.Top )
         {
             // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator
-            foreach( var sibling in _flattenedItems )
+            foreach( var sibling in Items )
             {
                 if( ReferenceEquals( sibling, item ) )
                     continue;
@@ -219,7 +213,7 @@ public partial class NavMenuTree
                 sibling.IsExpanded = false;
 
                 if( sibling.HasChildren )
-                    CollapseRecursive( sibling.Children.Items );
+                    CollapseRecursive( sibling.Children );
             }
         }
 
@@ -229,7 +223,7 @@ public partial class NavMenuTree
     private void HandleLeafClick()
     {
         if( Position == MenuPosition.Top )
-            CollapseRecursive( _flattenedItems );
+            CollapseRecursive( Items );
     }
 
     private string GetSeparatorClass() => Position switch
@@ -242,7 +236,7 @@ public partial class NavMenuTree
     [ JSInvokable ]
     public void CloseAll()
     {
-        if( CollapseRecursive( _flattenedItems ) )
+        if( CollapseRecursive( Items ) )
             StateHasChanged();
     }
 
@@ -254,7 +248,7 @@ public partial class NavMenuTree
                               StringComparison.OrdinalIgnoreCase ) )
             return true;
 
-        return item.HasChildren && item.Children.Items.Any( ContainsActiveRoute );
+        return item.HasChildren && item.Children.Any( ContainsActiveRoute );
     }
 
     private bool ExpandActiveBranch( IEnumerable<MenuItem> items )
@@ -268,7 +262,7 @@ public partial class NavMenuTree
                                             _currentRelativeUri,
                                             StringComparison.OrdinalIgnoreCase );
 
-            var hasActiveChild = item.HasChildren && ExpandActiveBranch( item.Children.Items );
+            var hasActiveChild = item.HasChildren && ExpandActiveBranch( item.Children );
 
             if( hasActiveChild )
                 item.IsExpanded = true;
@@ -301,7 +295,7 @@ public partial class NavMenuTree
                 changed = true;
             }
 
-            if( item.HasChildren && CollapseRecursive( item.Children.Items ) )
+            if( item.HasChildren && CollapseRecursive( item.Children ) )
             {
                 changed = true;
             }

@@ -4,25 +4,69 @@ namespace J4JSoftware.BlazorSupport;
 
 public static class MenuItemExtensions
 {
-    extension( MenuItems menuItems )
+    extension( MenuBuilder builder )
     {
-        public MenuItems AppendSeparator()
+        public MenuBuilder AuthenticatedUserRequired()
         {
-            var toAdd = new MenuItem { IsSeparator = true };
-            menuItems.Add( toAdd );
-
-            return menuItems;
+            builder.RequiresAuthorization = true;
+            return builder;
         }
 
-        public MenuItems AppendMenuItem(
+        public MenuBuilder AuthenticatedUserNotRequired()
+        {
+            builder.RequiresAuthorization = false;
+            return builder;
+        }
+
+        public MenuBuilder HideFromAuthenticatedUsers()
+        {
+            builder.HideWhenAuthenticated = true;
+            return builder;
+        }
+
+        public MenuBuilder VisibleToAuthenticatedUsers()
+        {
+            builder.HideWhenAuthenticated = false;
+            return builder;
+        }
+
+        public MenuBuilder RequireRoles( string roles )
+        {
+            builder.Roles = roles;
+            return builder;
+        }
+
+        public MenuBuilder ClearRoles()
+        {
+            builder.Roles = null;
+            return builder;
+        }
+
+        public MenuBuilder RequirePolicies(string policies)
+        {
+            builder.Policies = policies;
+            return builder;
+        }
+
+        public MenuBuilder ClearPolicies()
+        {
+            builder.Policies = null;
+            return builder;
+        }
+
+        public MenuBuilder AppendSeparator()
+        {
+            var toAdd = new MenuItem { IsSeparator = true };
+            builder.AddItem( toAdd );
+
+            return builder;
+        }
+
+        public MenuBuilder AppendMenuItem(
             string title,
             string? href = null,
             string? iconCssClass = null,
-            bool isExpanded = false,
-            bool reqAuth = false,
-            bool hideAuth = false,
-            string? roles = null,
-            string? policy = null
+            bool isExpanded = false
         )
         {
             var toAdd = new MenuItem
@@ -30,27 +74,19 @@ public static class MenuItemExtensions
                 Title = title,
                 Href = href,
                 IconCssClass = iconCssClass,
-                IsExpanded = isExpanded,
-                RequiresAuthentication = reqAuth,
-                HideWhenAuthenticated = hideAuth,
-                Roles = roles,
-                Policy = policy
+                IsExpanded = isExpanded
             };
 
-            menuItems.Add(toAdd);
+            builder.AddItem(toAdd);
 
-            return menuItems;
+            return builder;
         }
 
-        public MenuItems AppendMenuItem(
+        public MenuBuilder AppendMenuItem(
             string title,
             RenderFragment customContent,
             string? iconCssClass = null,
-            bool isExpanded = false,
-            bool reqAuth = false,
-            bool hideAuth = false,
-            string? roles = null,
-            string? policy = null
+            bool isExpanded = false
         )
         {
             var toAdd = new MenuItem
@@ -58,56 +94,35 @@ public static class MenuItemExtensions
                 Title = title,
                 CustomContent = customContent,
                 IconCssClass = iconCssClass,
-                IsExpanded = isExpanded,
-                RequiresAuthentication = reqAuth,
-                HideWhenAuthenticated = hideAuth,
-                Roles = roles,
-                Policy = policy
+                IsExpanded = isExpanded
             };
 
-            menuItems.Add(toAdd);
+            builder.AddItem(toAdd);
 
-            return menuItems;
+            return builder;
         }
 
-        public MenuItems CreateSubMenu(
+        public MenuBuilder StartSubMenu(
             string title,
             string? iconCssClass = null,
-            bool isExpanded = false,
-            bool reqAuth = false,
-            bool hideAuth = false,
-            string? roles = null,
-            string? policy = null
+            bool isExpanded = false
         )
         {
             var toAdd = new MenuItem
             {
                 Title = title,
-                IconCssClass = iconCssClass,
-                IsExpanded = isExpanded,
-                RequiresAuthentication = reqAuth,
-                HideWhenAuthenticated = hideAuth,
-                Roles = roles,
-                Policy = policy
+                IconCssClass = iconCssClass
             };
 
-            menuItems.Add(toAdd);
+            builder.StartSubMenu(toAdd);
 
-            var childMenuItems = new MenuItems { Parent = menuItems };
-
-            return childMenuItems;
+            return builder;
         }
 
-        public MenuItems ToRoot()
+        public MenuBuilder EndSubMenu()
         {
-            var curMenuItems = menuItems;
-
-            while( curMenuItems.Parent != null )
-            {
-                curMenuItems = curMenuItems.Parent;
-            }
-
-            return curMenuItems;
+            builder.EndSubMenu();
+            return builder;
         }
     }
 }
