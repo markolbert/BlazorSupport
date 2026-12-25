@@ -1,9 +1,7 @@
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Components.Routing
 @using Microsoft.AspNetCore.Components.Web
-@using static Microsoft.AspNetCore.Components.Web.RenderMode
 @using Microsoft.JSInterop
-@rendermode InteractiveServer
 @implements IAsyncDisposable
 @inject IAuthorizationService AuthorizationService
 @inject IJSRuntime Js
@@ -39,9 +37,9 @@
                 {
                     <NavMenuTree Items="item.Children"
                                  Position="Position"
-                                 IsRoot="false" />
-                }
-            }
+                                 IsRoot="false"
+                                 OnBranchToggled="IsRoot ? EventCallback.Factory.Create<MenuItem>(this, HandleChildBranchToggled) : OnBranchToggled" />
+                }            }
             else if (item.CustomContent is not null)
             {
                 @item.CustomContent

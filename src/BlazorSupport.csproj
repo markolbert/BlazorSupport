@@ -26,11 +26,6 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-	  <Compile Remove="Components\MenuNode.cs" />
-	  <Compile Remove="Components\MenuNodeItem.cs" />
-	</ItemGroup>
-
-	<ItemGroup>
 		<None Include="..\README.md" Pack="true" PackagePath="\" />
 	</ItemGroup>
 	

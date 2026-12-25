@@ -23,6 +23,9 @@ public partial class NavMenuTree
     [ Parameter ]
     public bool IsRoot { get; set; } = true;
 
+    [Parameter]
+    public EventCallback<MenuItem> OnBranchToggled { get; set; }
+
     private ClaimsPrincipal? _user;
     private readonly HashSet<MenuItem> _visibleItems = [];
     private ElementReference _rootElement;
@@ -187,37 +190,65 @@ public partial class NavMenuTree
         return authResult.Succeeded;
     }
 
-    private void OnLocationChanged( object? sender, LocationChangedEventArgs e )
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
-        _currentRelativeUri = GetNormalizedRelativeUri( e.Location );
+        _currentRelativeUri = GetNormalizedRelativeUri(e.Location);
 
-        if( Position == MenuPosition.Top )
-            CollapseRecursive( Items );
-        else ExpandActiveBranch( Items );
+        CollapseRecursive(Items);
+
+        if (Position != MenuPosition.Top)
+            ExpandActiveBranch(Items);
 
         StateHasChanged();
     }
 
-    private void Toggle( MenuItem item )
+    private async Task Toggle(MenuItem item)
     {
         var shouldExpand = !item.IsExpanded;
 
-        if( shouldExpand && IsRoot && Position == MenuPosition.Top )
+        if (shouldExpand)
         {
-            // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator
-            foreach( var sibling in Items )
+            if (IsRoot)
             {
-                if( ReferenceEquals( sibling, item ) )
-                    continue;
-
-                sibling.IsExpanded = false;
-
-                if( sibling.HasChildren )
-                    CollapseRecursive( sibling.Children );
+                CollapseOtherBranches(Items, item);
+            }
+            else if (OnBranchToggled.HasDelegate)
+            {
+                await OnBranchToggled.InvokeAsync(item);
             }
         }
 
         item.IsExpanded = shouldExpand;
+    }
+
+    private Task HandleChildBranchToggled(MenuItem targetItem)
+    {
+        CollapseOtherBranches(Items, targetItem);
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private static bool CollapseOtherBranches(IEnumerable<MenuItem> items, MenuItem target)
+    {
+        var containsTarget = false;
+
+        foreach (var item in items)
+        {
+            var isTarget = ReferenceEquals(item, target);
+            var childContainsTarget = item.HasChildren && CollapseOtherBranches(item.Children, target);
+
+            if (isTarget || childContainsTarget)
+            {
+                item.IsExpanded = true;
+                containsTarget = true;
+            }
+            else
+            {
+                item.IsExpanded = false;
+            }
+        }
+
+        return containsTarget;
     }
 
     private void HandleLeafClick()

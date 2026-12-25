@@ -2,23 +2,14 @@
 
 public class MenuBuilder
 {
-    private readonly List<List<MenuItem>> _nodes = [[]];
+    private readonly CursorStack<List<MenuItem>> _cursorStack = new();
+
+    public MenuBuilder()
+    {
+        _cursorStack.Push( [] );
+    }
 
     public bool Built { get; private set; }
-
-    internal int CurrentLevel { get; private set; }
-
-    internal List<MenuItem> CurrentNode
-    {
-        get
-        {
-            if( CurrentLevel < 0 || CurrentLevel >= _nodes.Count )
-                throw new
-                    IndexOutOfRangeException( $"Invalid menu node level {CurrentLevel} (valid values are 0..{_nodes.Count - 1}" );
-
-            return _nodes[ CurrentLevel ];
-        }
-    }
 
     internal bool RequiresAuthorization { get; set; }
     internal bool HideWhenAuthenticated { get; set; }
@@ -32,7 +23,7 @@ public class MenuBuilder
         menuItem.Roles = Roles;
         menuItem.Policies = Policies;
 
-        CurrentNode.Add( menuItem );
+        _cursorStack.Current.Add( menuItem );
     }
 
     internal void StartSubMenu( MenuItem childNode )
@@ -42,13 +33,12 @@ public class MenuBuilder
         childNode.Roles = Roles;
         childNode.Policies = Policies;
 
-        CurrentNode.Add( childNode );
+        _cursorStack.Current.Add( childNode );
 
-        _nodes.Add( childNode.Children );
-        CurrentLevel++;
+        _cursorStack.Push( childNode.Children );
     }
 
-    internal void EndSubMenu() => CurrentLevel--;
+    internal void EndSubMenu() => _cursorStack.Back();
 
     public List<MenuItem> Build()
     {
@@ -57,34 +47,6 @@ public class MenuBuilder
 
         Built = true;
 
-        return _nodes[ 0 ];
-    }
-
-    private IEnumerable<MenuItem> Flatten()
-    {
-        var visited = new HashSet<MenuItem>(ReferenceEqualityComparer.Instance);
-
-        return FlattenCore(_nodes[0], visited);
-
-        static IEnumerable<MenuItem> FlattenCore(
-            List<MenuItem> items,
-            HashSet<MenuItem> seen
-        )
-        {
-            // ReSharper disable once ForeachCanBePartlyConvertedToQueryUsingAnotherGetEnumerator
-            foreach (var item in items)
-            {
-                // Skip if we've already visited this exact instance
-                if (!seen.Add(item))
-                    continue;
-
-                yield return item;
-
-                foreach (var descendant in FlattenCore(item.Children, seen))
-                {
-                    yield return descendant;
-                }
-            }
-        }
+        return _cursorStack.Root;
     }
 }
