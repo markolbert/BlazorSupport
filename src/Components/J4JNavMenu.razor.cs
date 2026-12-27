@@ -9,7 +9,7 @@ using Microsoft.JSInterop;
 
 namespace J4JSoftware.BlazorSupport.Components;
 
-public partial class NavMenuTree
+public partial class J4JNavMenu
 {
     [ CascadingParameter ]
     private Task<AuthenticationState>? AuthStateTask { get; set; }
@@ -30,7 +30,7 @@ public partial class NavMenuTree
     private readonly HashSet<MenuItem> _visibleItems = [];
     private ElementReference _rootElement;
     private IJSObjectReference? _jsModule;
-    private DotNetObjectReference<NavMenuTree>? _dotNetRef;
+    private DotNetObjectReference<J4JNavMenu>? _dotNetRef;
     private string _currentRelativeUri = string.Empty;
 
     protected override async Task OnParametersSetAsync()
@@ -85,7 +85,7 @@ public partial class NavMenuTree
 
     private static string GetJsModulePath()
     {
-        var assembly = typeof(NavMenuTree).Assembly;
+        var assembly = typeof(J4JNavMenu).Assembly;
         var packageId = assembly
                        .GetCustomAttributes<AssemblyMetadataAttribute>()
                        .FirstOrDefault(a => a.Key == "PackageId")?.Value;
