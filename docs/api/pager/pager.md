@@ -89,3 +89,5 @@ You embed the component in a page like this:
     private int _pageNum;
 
 ```
+
+[*return to readme*](../../README.md)
