@@ -64,17 +64,15 @@ public static class MenuItemExtensions
 
         public MenuBuilder AppendMenuItem(
             string title,
-            string? href = null,
-            string? iconCssClass = null,
-            bool isExpanded = false
+            string href,
+            string? iconCssClass = null
         )
         {
             var toAdd = new MenuItem
             {
                 Title = title,
                 Href = href,
-                IconCssClass = iconCssClass,
-                IsExpanded = isExpanded
+                IconCssClass = iconCssClass
             };
 
             builder.AddItem(toAdd);
@@ -85,16 +83,14 @@ public static class MenuItemExtensions
         public MenuBuilder AppendMenuItem(
             string title,
             RenderFragment customContent,
-            string? iconCssClass = null,
-            bool isExpanded = false
+            string? iconCssClass = null
         )
         {
             var toAdd = new MenuItem
             {
                 Title = title,
                 CustomContent = customContent,
-                IconCssClass = iconCssClass,
-                IsExpanded = isExpanded
+                IconCssClass = iconCssClass
             };
 
             builder.AddItem(toAdd);
