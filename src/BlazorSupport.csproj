@@ -72,6 +72,7 @@
 
 	<ItemGroup>
 		<Folder Include="calendar\" />
+		<Folder Include="menu\" />
 	</ItemGroup>
 
 	<ItemGroup>
