@@ -6,8 +6,10 @@ with `J4JCalendar` (**J4JCalendar.razor.css** in the source code):
 
 ```css
 .calendar-card {
+    width: 100%;
     max-width: 500px;
-    margin: auto;
+    margin: 0 auto;
+    box-sizing: border-box;
     background: #fff;
     border: 1px solid #ddd;
     border-radius: 8px;
@@ -52,3 +54,5 @@ with `J4JCalendar` (**J4JCalendar.razor.css** in the source code):
     color: #ccc;
 }
 ```
+
+[*return to J4JCalendar*](calendar.md)

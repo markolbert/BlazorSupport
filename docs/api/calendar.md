@@ -9,7 +9,7 @@ at the same time.
 
 It's called `J4JCalendar` to avoid name collisions.
 
-`J4JCalendar` depends on CSS classes being defined. See
+`J4JCalendar` depends on certain CSS classes being defined. See
 [calendar css](calendar-css.md) for details.
 
 ## Features
@@ -26,13 +26,14 @@ with whatever page (the *host page*) it is embedded in.
 
 ### Property Parameters
 
-There are three property parameters:
+There are four property parameters:
 
 | Property Parameter  | Type | Description |
 | ------------------- | ---- | ----------- |
 | DisplayOnly | bool | **true** disables all user selection<br/>**false** enables user selection |
 | CanChangeMonth | bool | **true** user can change months<br/>**false** user can't change month |
 | DaysOfWeekClickable | bool | **true** makes day of week headers clickable<br/>**false** disables|
+| CellTemplate | RenderFragment&lt;DateOnly&gt;?| if set, overrides the default rendering for each cell in the calendar|
 
 ### Callbacks
 
@@ -89,14 +90,19 @@ should appear. It does this by passing an instance of
 
 ## Usage
 
-You embed the component in a page like this:
+### Using Default Cell Template
+
+If you don't need to use a custom cell template, you embed the component
+in a page like this:
 
 ```html
 <J4JCalendar UpdateCalendarInfo="OnUpdateCalendarInfo"
              Display="false"
              DayClicked="ToggleDay"
              @key="@_calIdToken"/>
+```
 
+```csharp
 @code {
     private readonly Guid _calIdToken = Guid.NewGuid();
 
@@ -124,3 +130,42 @@ assigning the GUID directly within the `@key` parameter like this:
 ```
 
 doesn't work...and I don't know why.
+
+### Using a Custom Cell Template
+
+If you have a custom cell template, you use the component like this:
+
+```html
+<J4JCalendar CanChangeMonth="true" DisplayOnly="true" UpdateCalendarInfo="OnUpdateCalendarInfo" @key="@_calId">
+    <CellTemplate Context="date ">
+        @if( _blockColors.TryGetValue( date, out var curColors ) )
+        {
+            <div class="squares">
+                @foreach( var color in curColors )
+                {
+                    <div class="square" style="background-color: @color">&nbsp;</div>
+                }
+            </div>
+        }
+    </CellTemplate>
+</J4JCalendar>
+```
+
+```csharp
+@code {
+    private readonly Guid _calId = Guid.NewGuid();
+
+    private void OnUpdateCalendarInfo()
+    {
+        ...
+    }
+
+    private void ToggleDay(CalendarDay day)
+    {
+        ...
+    }
+
+    ...other code
+```
+
+[*return to readme*](../../README.md)

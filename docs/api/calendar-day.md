@@ -24,7 +24,6 @@ public class CalendarDay
 
     public DayState State { get; set; } = DayState.None;
     public string? BackgroundColor { get; set; }
-    public List<string>? BlockColors { get; set; }
 }
 ```
 
@@ -39,3 +38,5 @@ to define the background color of the day cell.
 <u>The BackgroundColor property must be a valid CSS color value</u>.
 If it is an RGB hex code, it <u>must</u> include a leading `#` character
 (e.g., `#FF0000` for red).
+
+[*return to Calendar*](calendar.md)

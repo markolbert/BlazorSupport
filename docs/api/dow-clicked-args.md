@@ -12,3 +12,5 @@ currently displayed month. These entities can be updated by the host
 page to change how they look.
 
 See [CalendarDay](calendar-day.md) for details.
+
+[*return to Calendar*](calendar.md)

@@ -26,3 +26,5 @@ which accepts a `DateTime` value and converts it to a `DateOnly` value.
 The rest of the record is a list of [CalendarDay](calendar-day.md)
 instances, which contain information about each displayed day as well as
 properties that can be set to adjust how each selected day displays.
+
+[*return to Calendar*](calendar.md)

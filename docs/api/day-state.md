@@ -13,3 +13,6 @@ displayed month). Allowed values are:
 
 `Inactive` cells can still be made clickable, but that's not a situation
 I've ever needed.
+
+[*return to Calendar*](calendar.md)
+
