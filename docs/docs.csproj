@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.Build.NoTargets/3.7.134">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <EnableDefaultNoneItems>false</EnableDefaultNoneItems>
+    <BaseIntermediateOutputPath>..\obj\docs\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="**\*" Exclude="bin\**;obj\**;*.csproj;*.user" />
+  </ItemGroup>
+    
+</Project>
