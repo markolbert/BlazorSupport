@@ -20,15 +20,15 @@
 		<PackageReadmeFile>README.md</PackageReadmeFile>
 	</PropertyGroup>
 
+	<ItemGroup>
+		<None Include="..\docs\README.md" Pack="true" PackagePath="\" />
+	</ItemGroup>
+
 	<PropertyGroup Condition="'$(Configuration)' == 'Debug'">
 		<DebugType>embedded</DebugType>
 		<EmbedAllSources>true</EmbedAllSources>
 	</PropertyGroup>
 
-	<ItemGroup>
-		<None Include="..\README.md" Pack="true" PackagePath="\" />
-	</ItemGroup>
-	
 	<!-- Active when building/packing in Debug or with -p:LocalDev=true -->
 	<PropertyGroup Condition="'$(Configuration)' == 'Debug' OR '$(LocalDev)' == 'true'">
 		<GeneratePackageOnBuild>true</GeneratePackageOnBuild>

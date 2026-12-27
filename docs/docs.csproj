@@ -7,6 +7,7 @@
 
   <ItemGroup>
     <None Include="**\*" Exclude="bin\**;obj\**;*.csproj;*.user" />
+    <None Include="..\LICENSE" Link="LICENSE" />
   </ItemGroup>
     
 </Project>
