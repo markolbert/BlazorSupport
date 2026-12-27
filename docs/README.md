@@ -6,3 +6,4 @@ A Razor class library providing various support items for
 - API
   - [Calendar](api/calendar/calendar.md)
   - [Pager](api/pager/pager.md)
+  - [Navigation Menu](api/menu/menu.md)
