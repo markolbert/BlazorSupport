@@ -20,15 +20,39 @@
 *@
 
 @typeparam TItem
+@using Microsoft.AspNetCore.Components.Web
+
+@if (Items.Count == 0)
+{
+    @if (EmptyTemplate is not null)
+    {
+        @EmptyTemplate
+    }
+    else if (!string.IsNullOrWhiteSpace(EmptyMessage))
+    {
+        <p class="empty-message">@EmptyMessage</p>
+    }
+}
+else if (PageTemplate is not null)
+{
+    @PageTemplate(CurrentPageItems)
+}
+else if (ChildContent is not null)
+{
+    @foreach (var item in CurrentPageItems)
+    {
+        @ChildContent(item)
+    }
+}
 
 @if (Items.Count > ItemsPerPage)
 {
     <div class="pagination">
         <div>
-            @if( PageNum > 0 )
+            @if (PageNum > 0)
             {
-                <span class="paging" @onclick="async () => await ChangePageAsync( -PageNum )">|&lt;&nbsp;</span>
-                <span class="paging" @onclick="async () => await ChangePageAsync( -1 )">&lt;</span>
+                <span class="paging" @onclick="() => ChangePageAsync(0)">|&lt;&nbsp;</span>
+                <span class="paging" @onclick="() => ChangePageAsync(PageNum - 1)">&lt;</span>
             }
             else
             {
@@ -37,11 +61,18 @@
             }
         </div>
 
+        @if (ShowPageIndicator)
+        {
+            <div class="page-indicator">
+                Page @(PageNum + 1) of @TotalPages
+            </div>
+        }
+        
         <div>
-            @if( PageNum < ( Items.Count - 1 ) / ItemsPerPage )
+            @if (PageNum < LastPage)
             {
-                <span class="paging" @onclick="async () => await ChangePageAsync( 1 )">&gt;&nbsp;</span>
-                <span class="paging" @onclick="async () => await ChangePageAsync( ( Items.Count - 1 ) / ItemsPerPage )">&gt;|</span>
+                <span class="paging" @onclick="() => ChangePageAsync(PageNum + 1)">&gt;&nbsp;</span>
+                <span class="paging" @onclick="() => ChangePageAsync(LastPage)">&gt;|</span>
             }
             else
             {
@@ -50,34 +81,4 @@
             }
         </div>
     </div>
-}
-
-
-@code {
-    public const int DefaultItemsPerPage = 5;
-
-    [ Parameter ]
-    public List<TItem> Items { get; set; } = [];
-
-    [ Parameter ]
-    public int ItemsPerPage
-    {
-        get;
-        set => field = value <= 0 ? DefaultItemsPerPage : value;
-    } = DefaultItemsPerPage;
-
-    [ Parameter ]
-    public int PageNum { get; set; }
-
-    [ Parameter ]
-    public EventCallback<int> PageNumChanged { get; set; }
-
-    private async Task ChangePageAsync(int delta)
-    {
-        PageNum += delta;
-
-        await PageNumChanged.InvokeAsync( PageNum );
-
-        StateHasChanged();
-    }
 }
