@@ -95,7 +95,7 @@ public partial class J4JNavMenu
             ? packageId
             : assembly.GetName().Name;
 
-        return $"./_content/{baseName}/Components/NavMenuTree.razor.js";
+        return $"./_content/{baseName}/Components/J4JNavMenu.razor.js";
     }
 
     private async Task RefreshVisibilityAsync()
@@ -225,6 +225,7 @@ public partial class J4JNavMenu
     {
         CollapseOtherBranches(Items, targetItem);
         StateHasChanged();
+
         return Task.CompletedTask;
     }
 
