@@ -1,4 +1,4 @@
-|# MenuBuilder|
+# MenuBuilder
 
 A class used to define a menu by generating the approprirate [MenuItem](menu-item.md)
 entries.
