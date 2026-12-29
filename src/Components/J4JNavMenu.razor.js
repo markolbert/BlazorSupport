@@ -2,7 +2,17 @@ const listeners = new WeakMap();
 
 export function registerClickOutside(element, dotNetHelper) {
     const clickHandler = (event) => {
-        if (element && !element.contains(event.target)) {
+        if (!element) {
+            return;
+        }
+
+        if (!element.contains(event.target)) {
+            dotNetHelper.invokeMethodAsync('CloseAll');
+            return;
+        }
+
+        const link = event.target.closest('a[href]');
+        if (link && !link.classList.contains('dropdown-toggle')) {
             dotNetHelper.invokeMethodAsync('CloseAll');
         }
     };

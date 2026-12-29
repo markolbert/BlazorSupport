@@ -54,7 +54,7 @@ public partial class J4JNavMenu
 
         NavigationManager.LocationChanged += OnLocationChanged;
 
-        if( Position == MenuPosition.Top )
+        if( Position != MenuPosition.Top )
             ExpandActiveBranch( Items );
     }
 
@@ -385,7 +385,7 @@ public partial class J4JNavMenu
     private string GetToggleClass( MenuItem item )
     {
         var expanded = item.IsExpanded ? "show" : "";
-        var activeParent = ContainsActiveRoute( item ) ? "active-parent" : "";
+        var activeParent = Position != MenuPosition.Top && ContainsActiveRoute( item ) ? "active-parent" : "";
 
         return Position switch
         {
