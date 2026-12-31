@@ -1,0 +1,133 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Identity
+
+@typeparam TUser where TUser : IdentityUser<TUserKey>
+@typeparam TUserKey where TUserKey : IEquatable<TUserKey>
+
+@inject UserManager<TUser> UserManager
+@inject RoleManager<IdentityRole<TUserKey>> RoleManager
+@inject SignInManager<TUser> SignInManager
+
+@if (!string.IsNullOrEmpty(_statusMessage))
+{
+    <div class="alert @(_statusIsError ? "alert-danger" : "alert-success") alert-dismissible fade show" role="alert">
+        @_statusMessage
+        <button type="button"
+                class="btn-close"
+                aria-label="Close"
+                @onclick="@(() => _statusMessage = null)"></button>
+    </div>
+}
+
+@if (_user is null)
+{
+    <p class="text-muted">Loading subscription status...</p>
+}
+else
+{
+    <div class="card" style="max-width: 480px;">
+        <div class="card-body">
+            <p class="mb-3">
+                Current status:
+                @if (_isSubscriber)
+                {
+                    <span class="badge bg-success">Subscribed</span>
+                }
+                else
+                {
+                    <span class="badge bg-secondary">Not Subscribed</span>
+                }
+            </p>
+
+            <button type="button"
+                    class="btn @(_isSubscriber ? "btn-outline-danger" : "btn-primary")"
+                    disabled="@_isBusy"
+                    @onclick="@ToggleSubscriptionAsync">
+                @(_isSubscriber ? "Unsubscribe" : "Subscribe")
+            </button>
+        </div>
+    </div>
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthStateTask { get; set; } = null!;
+
+    [Parameter]
+    public string SubscriberRole { get; set; } = "Subscriber";
+
+    [Parameter]
+    public EventCallback<bool> OnSubscriptionChanged { get; set; }
+
+    private TUser? _user;
+    private bool _isSubscriber;
+    private bool _isBusy;
+    private string? _statusMessage;
+    private bool _statusIsError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateTask;
+        _user = await UserManager.GetUserAsync(authState.User);
+        if (_user is not null)
+        {
+            _isSubscriber = await UserManager.IsInRoleAsync(_user, SubscriberRole);
+        }
+    }
+
+    private async Task ToggleSubscriptionAsync()
+    {
+        if (_user is null)
+            return;
+
+        _isBusy = true;
+        _statusMessage = null;
+
+        try
+        {
+            if (!await RoleManager.RoleExistsAsync(SubscriberRole))
+            {
+                await RoleManager.CreateAsync(new IdentityRole<TUserKey>(SubscriberRole));
+            }
+
+            var target = await UserManager.FindByIdAsync(_user.Id.ToString()!);
+            if (target is null)
+            {
+                _statusMessage = "User account was not found.";
+                _statusIsError = true;
+                return;
+            }
+
+            var grant = !_isSubscriber;
+            var result = grant
+                ? await UserManager.AddToRoleAsync(target, SubscriberRole)
+                : await UserManager.RemoveFromRoleAsync(target, SubscriberRole);
+
+            if (!result.Succeeded)
+            {
+                _statusMessage = string.Join(", ", result.Errors.Select(e => e.Description));
+                _statusIsError = true;
+                return;
+            }
+
+            await UserManager.UpdateSecurityStampAsync(target);
+            await SignInManager.RefreshSignInAsync(target);
+
+            _user = target;
+            _isSubscriber = grant;
+            _statusMessage = grant ? "You are now subscribed." : "You have been unsubscribed.";
+            _statusIsError = false;
+
+            if (OnSubscriptionChanged.HasDelegate)
+            {
+                await OnSubscriptionChanged.InvokeAsync(grant);
+            }
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+}
+
