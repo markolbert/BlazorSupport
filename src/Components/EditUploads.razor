@@ -90,6 +90,10 @@ else
                             </div>
                             <div class="text-muted" style="font-size: 0.75rem;">
                                 @(item.Asset.SizeBytes / 1024) KB
+                                @if (item.Asset.Width.HasValue && item.Asset.Height.HasValue)
+                                {
+                                    <text> · @($"{item.Asset.Width} × {item.Asset.Height}")</text>
+                                }
                             </div>
                         </div>
 

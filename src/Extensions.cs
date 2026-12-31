@@ -246,6 +246,40 @@ public static class Extensions
             postEndpoint.RequireAuthorization();
         }
 
+        var cropEndpoint = endpoints.MapPost(
+            $"{options.RoutePrefix}/{{id:int}}/crop",
+            async (
+                int id,
+                [FromBody] MediaCropRequest request,
+                [FromServices] IDbContextFactory<TDbContext> dbFactory,
+                [FromServices] IMediaUploadSettings settings,
+                CancellationToken cancellationToken) =>
+            {
+                if (request.Width < 1 || request.Height < 1)
+                {
+                    return Results.BadRequest(new { error = "Crop width and height must be at least 1 pixel." });
+                }
+
+                await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+                var result = await MediaUploadProcessor.CropAsync(id, request, settings, db, cancellationToken);
+
+                if (!result.Success || result.Asset is null)
+                {
+                    return Results.BadRequest(new { error = result.Message });
+                }
+
+                return Results.Ok(result.Asset);
+            });
+
+        if (!string.IsNullOrWhiteSpace(options.PostAuthorizationPolicy))
+        {
+            cropEndpoint.RequireAuthorization(options.PostAuthorizationPolicy);
+        }
+        else if (options.RequireAuthorizationForPost)
+        {
+            cropEndpoint.RequireAuthorization();
+        }
+
         return endpoints;
     }
 

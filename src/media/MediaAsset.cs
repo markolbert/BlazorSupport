@@ -20,5 +20,8 @@ public class MediaAsset
     public string? ThumbnailFileName { get; set; }
     public long? ThumbnailSizeBytes { get; set; }
 
+    public int? Width { get; set; }
+    public int? Height { get; set; }
+
     public DateTime UploadedUtc { get; set; } = DateTime.UtcNow; // Store UTC for SQLite consistency
 }
