@@ -1,0 +1,59 @@
+﻿@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.EntityFrameworkCore
+
+@typeparam TDbContext where TDbContext : DbContext, IMediaAssetDbContext
+
+<div class="mb-3">
+    <label for="mediaFileInput" class="form-label">Select image or media files</label>
+    <div class="input-group">
+        <input @ref="_fileInput"
+               id="mediaFileInput"
+               type="file"
+               class="form-control"
+               multiple
+               disabled="@_isUploading"
+               accept="@AcceptedMimeTypes" />
+        <button class="btn btn-primary"
+                type="button"
+                disabled="@_isUploading"
+                @onclick="@StartUploadAsync">
+            Upload
+        </button>
+    </div>
+</div>
+
+@if (_isUploading)
+{
+    <div class="mb-3">
+        <div class="d-flex justify-content-between align-items-center small text-muted mb-1">
+            <span>@(ShowProgressBar ? $"Uploading... {_progressPercent}%" : "Uploading...")</span>
+            <button class="btn btn-sm btn-outline-danger"
+                    type="button"
+                    @onclick="@CancelUploadAsync">
+                Cancel
+            </button>
+        </div>
+        @if (ShowProgressBar)
+        {
+            <div class="progress" role="progressbar" aria-valuenow="@_progressPercent" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-bar progress-bar-striped progress-bar-animated"
+                     style="width: @(_progressPercent)%">
+                </div>
+            </div>
+        }
+    </div>
+}
+@if (_results.Count > 0)
+{
+    <ul class="list-group mb-3">
+        @foreach (var result in _results)
+        {
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+                <span>@result.Message</span>
+                <span class="small fw-semibold @(result.Success ? "text-success" : "text-danger")">
+                    @(result.Success ? "✓ Uploaded" : "✕ Failed")
+                </span>
+            </li>
+        }
+    </ul>
+}
