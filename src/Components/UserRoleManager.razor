@@ -1,0 +1,435 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+
+@typeparam TUser where TUser : IdentityUser<TUserKey>
+@typeparam TUserKey where TUserKey : IEquatable<TUserKey>
+
+@inject UserManager<TUser> UserManager
+@inject RoleManager<IdentityRole<TUserKey>> RoleManager
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">Manage User Roles</span>
+        <span class="small text-muted">
+            Your access:
+            @if (_actorIsSuperAdmin)
+            {
+                <span class="badge bg-danger">@SuperAdministratorRole</span>
+            }
+            else if (_actorIsAdmin)
+            {
+                <span class="badge bg-primary">@AdministratorRole</span>
+            }
+            else
+            {
+                <span class="badge bg-secondary">Read-only</span>
+            }
+        </span>
+    </div>
+
+    <div class="card-body">
+        @if (!string.IsNullOrEmpty(_statusMessage))
+        {
+            <div class="alert @(_statusIsError ? "alert-danger" : "alert-success") alert-dismissible fade show" role="alert">
+                @_statusMessage
+                <button type="button"
+                        class="btn-close"
+                        aria-label="Close"
+                        @onclick="@(() => _statusMessage = null)"></button>
+            </div>
+        }
+
+        @if (!_actorIsSuperAdmin && !_actorIsAdmin)
+        {
+            <div class="alert alert-warning mb-0">
+                You must be an <strong>@AdministratorRole</strong> or <strong>@SuperAdministratorRole</strong> to manage user roles.
+            </div>
+        }
+        else if (_isLoading)
+        {
+            <p class="text-muted mb-0">Loading users...</p>
+        }
+        else
+        {
+            <div class="input-group input-group-sm mb-3">
+                <input type="text"
+                       class="form-control"
+                       placeholder="Search users by email or username..."
+                       @bind="_searchTerm"
+                       @bind:event="oninput" />
+                @if (!string.IsNullOrEmpty(_searchTerm))
+                {
+                    <button type="button"
+                            class="btn btn-outline-secondary"
+                            @onclick="@(() => _searchTerm = string.Empty)">
+                        Clear
+                    </button>
+                }
+            </div>
+
+            @if (FilteredUsers.Count == 0)
+            {
+                <div class="text-muted small">No users match "@_searchTerm".</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>User</th>
+                                <th>Roles</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in FilteredUsers)
+                            {
+                                <tr @key="row.User.Id">
+                                    <td>
+                                        <div class="fw-semibold">@(row.User.Email ?? row.User.UserName)</div>
+                                        @if (!string.IsNullOrEmpty(row.User.UserName)
+                                             && !string.Equals(row.User.UserName, row.User.Email, StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <div class="small text-muted">@row.User.UserName</div>
+                                        }
+                                    </td>
+                                    <td>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            @if (row.IsSuperAdmin)
+                                            {
+                                                <span class="badge bg-danger">@SuperAdministratorRole</span>
+                                            }
+                                            @if (row.IsAdmin)
+                                            {
+                                                <span class="badge bg-primary">@AdministratorRole</span>
+                                            }
+                                            @if (row.IsSubscriber)
+                                            {
+                                                <span class="badge bg-success">@SubscriberRole</span>
+                                            }
+                                            @if (!row.IsSuperAdmin && !row.IsAdmin && !row.IsSubscriber)
+                                            {
+                                                <span class="small text-muted">None</span>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td class="text-end">
+                                        <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                            @if (_actorIsAdmin || _actorIsSuperAdmin)
+                                            {
+                                                <button type="button"
+                                                        class="btn btn-sm @(row.IsSubscriber ? "btn-outline-success" : "btn-outline-secondary")"
+                                                        disabled="@_isBusy"
+                                                        @onclick="@(() => ToggleSubscriberAsync(row))">
+                                                    @(row.IsSubscriber ? $"Revoke {SubscriberRole}" : $"Grant {SubscriberRole}")
+                                                </button>
+                                            }
+
+                                            @if (_actorIsSuperAdmin)
+                                            {
+                                                <button type="button"
+                                                        class="btn btn-sm @(row.IsAdmin ? "btn-outline-primary" : "btn-outline-secondary")"
+                                                        disabled="@_isBusy"
+                                                        @onclick="@(() => ToggleAdministratorAsync(row))">
+                                                    @(row.IsAdmin ? $"Revoke {AdministratorRole}" : $"Grant {AdministratorRole}")
+                                                </button>
+
+                                                @if (row.IsSuperAdmin)
+                                                {
+                                                    <button type="button"
+                                                            class="btn btn-sm btn-outline-danger"
+                                                            disabled="@_isBusy"
+                                                            @onclick="@(() => RevokeSuperAdminAsync(row))">
+                                                        Revoke @SuperAdministratorRole
+                                                    </button>
+                                                }
+                                                else
+                                                {
+                                                    <button type="button"
+                                                            class="btn btn-sm btn-outline-danger"
+                                                            disabled="@_isBusy"
+                                                            title="@(HasSuperAdmin ? $"Transfers {SuperAdministratorRole} from the current holder" : $"Assigns {SuperAdministratorRole}")"
+                                                            @onclick="@(() => AssignOrTransferSuperAdminAsync(row))">
+                                                        @(HasSuperAdmin ? $"Transfer {SuperAdministratorRole}" : $"Grant {SuperAdministratorRole}")
+                                                    </button>
+                                                }
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
+    [Parameter]
+    public string SuperAdministratorRole { get; set; } = "SuperAdministrator";
+
+    [Parameter]
+    public string AdministratorRole { get; set; } = "Administrator";
+
+    [Parameter]
+    public string SubscriberRole { get; set; } = "Subscriber";
+
+    [Parameter]
+    public EventCallback OnRolesChanged { get; set; }
+
+    private sealed class UserRoleRow
+    {
+        public required TUser User { get; init; }
+        public bool IsSuperAdmin { get; set; }
+        public bool IsAdmin { get; set; }
+        public bool IsSubscriber { get; set; }
+    }
+
+    private readonly List<UserRoleRow> _rows = [];
+    private bool _actorIsSuperAdmin;
+    private bool _actorIsAdmin;
+    private bool _isLoading = true;
+    private bool _isBusy;
+    private string _searchTerm = string.Empty;
+    private string? _statusMessage;
+    private bool _statusIsError;
+
+    private bool HasSuperAdmin => _rows.Any(r => r.IsSuperAdmin);
+
+    private List<UserRoleRow> FilteredUsers
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(_searchTerm))
+                return _rows;
+
+            var term = _searchTerm.Trim();
+            return _rows
+                .Where(r =>
+                    (!string.IsNullOrEmpty(r.User.Email) && r.User.Email.Contains(term, StringComparison.OrdinalIgnoreCase))
+                    || (!string.IsNullOrEmpty(r.User.UserName) && r.User.UserName.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        _isLoading = true;
+        _rows.Clear();
+
+        try
+        {
+            if (AuthStateTask is not null)
+            {
+                var authState = await AuthStateTask;
+                _actorIsSuperAdmin = authState.User.IsInRole(SuperAdministratorRole);
+                _actorIsAdmin = authState.User.IsInRole(AdministratorRole);
+            }
+
+            if (!_actorIsSuperAdmin && !_actorIsAdmin)
+                return;
+
+            var users = await UserManager.Users
+                .AsNoTracking()
+                .OrderBy(u => u.Email)
+                .ToListAsync();
+
+            var superAdminIds = await GetUserIdsInRoleAsync(SuperAdministratorRole);
+            var adminIds = await GetUserIdsInRoleAsync(AdministratorRole);
+            var subscriberIds = await GetUserIdsInRoleAsync(SubscriberRole);
+
+            foreach (var user in users)
+            {
+                _rows.Add(new UserRoleRow
+                {
+                    User = user,
+                    IsSuperAdmin = superAdminIds.Contains(user.Id),
+                    IsAdmin = adminIds.Contains(user.Id),
+                    IsSubscriber = subscriberIds.Contains(user.Id)
+                });
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task<HashSet<TUserKey>> GetUserIdsInRoleAsync(string roleName)
+    {
+        if (!await RoleManager.RoleExistsAsync(roleName))
+            return [];
+
+        var users = await UserManager.GetUsersInRoleAsync(roleName);
+        return users.Select(u => u.Id).ToHashSet();
+    }
+
+    private async Task ToggleSubscriberAsync(UserRoleRow row)
+    {
+        if (!_actorIsAdmin && !_actorIsSuperAdmin)
+        {
+            SetStatus($"Only an {AdministratorRole} or {SuperAdministratorRole} can modify the {SubscriberRole} role.", true);
+            return;
+        }
+
+        await SetRoleAsync(row, SubscriberRole, !row.IsSubscriber);
+    }
+
+    private async Task ToggleAdministratorAsync(UserRoleRow row)
+    {
+        if (!_actorIsSuperAdmin)
+        {
+            SetStatus($"Only a {SuperAdministratorRole} can modify the {AdministratorRole} role.", true);
+            return;
+        }
+
+        await SetRoleAsync(row, AdministratorRole, !row.IsAdmin);
+    }
+
+    private async Task AssignOrTransferSuperAdminAsync(UserRoleRow targetRow)
+    {
+        if (!_actorIsSuperAdmin)
+        {
+            SetStatus($"Only a {SuperAdministratorRole} can grant or transfer {SuperAdministratorRole}.", true);
+            return;
+        }
+
+        _isBusy = true;
+        _statusMessage = null;
+
+        try
+        {
+            await EnsureRoleExistsAsync(SuperAdministratorRole);
+
+            var currentHolders = await UserManager.GetUsersInRoleAsync(SuperAdministratorRole);
+            foreach (var holder in currentHolders.Where(h => !h.Id.Equals(targetRow.User.Id)))
+            {
+                var removeResult = await UserManager.RemoveFromRoleAsync(holder, SuperAdministratorRole);
+                if (!removeResult.Succeeded)
+                {
+                    SetStatus(FormatErrors(removeResult), true);
+                    return;
+                }
+
+                await UserManager.UpdateSecurityStampAsync(holder);
+            }
+
+            var target = await UserManager.FindByIdAsync(targetRow.User.Id.ToString()!);
+            if (target is null)
+            {
+                SetStatus("Target user no longer exists.", true);
+                return;
+            }
+
+            var addResult = await UserManager.AddToRoleAsync(target, SuperAdministratorRole);
+            if (!addResult.Succeeded)
+            {
+                SetStatus(FormatErrors(addResult), true);
+                return;
+            }
+
+            await UserManager.UpdateSecurityStampAsync(target);
+            SetStatus($"Assigned {SuperAdministratorRole} to {target.Email ?? target.UserName}.", false);
+
+            await RefreshAsync();
+            if (OnRolesChanged.HasDelegate)
+                await OnRolesChanged.InvokeAsync();
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task RevokeSuperAdminAsync(UserRoleRow row)
+    {
+        if (!_actorIsSuperAdmin)
+        {
+            SetStatus($"Only a {SuperAdministratorRole} can revoke {SuperAdministratorRole}.", true);
+            return;
+        }
+
+        await SetRoleAsync(row, SuperAdministratorRole, false);
+    }
+
+    private async Task SetRoleAsync(UserRoleRow row, string roleName, bool grant)
+    {
+        _isBusy = true;
+        _statusMessage = null;
+
+        try
+        {
+            await EnsureRoleExistsAsync(roleName);
+
+            var target = await UserManager.FindByIdAsync(row.User.Id.ToString()!);
+            if (target is null)
+            {
+                SetStatus("User no longer exists.", true);
+                return;
+            }
+
+            var currentlyInRole = await UserManager.IsInRoleAsync(target, roleName);
+            if (currentlyInRole == grant)
+            {
+                await RefreshAsync();
+                return;
+            }
+
+            var result = grant
+                ? await UserManager.AddToRoleAsync(target, roleName)
+                : await UserManager.RemoveFromRoleAsync(target, roleName);
+
+            if (!result.Succeeded)
+            {
+                SetStatus(FormatErrors(result), true);
+                return;
+            }
+
+            await UserManager.UpdateSecurityStampAsync(target);
+            SetStatus(
+                grant
+                    ? $"Granted {roleName} to {target.Email ?? target.UserName}."
+                    : $"Revoked {roleName} from {target.Email ?? target.UserName}.",
+                false);
+
+            await RefreshAsync();
+            if (OnRolesChanged.HasDelegate)
+                await OnRolesChanged.InvokeAsync();
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task EnsureRoleExistsAsync(string roleName)
+    {
+        if (!await RoleManager.RoleExistsAsync(roleName))
+        {
+            await RoleManager.CreateAsync(new IdentityRole<TUserKey>(roleName));
+        }
+    }
+
+    private void SetStatus(string message, bool isError)
+    {
+        _statusMessage = message;
+        _statusIsError = isError;
+    }
+
+    private static string FormatErrors(IdentityResult result) =>
+        string.Join(", ", result.Errors.Select(e => e.Description));
+}
+

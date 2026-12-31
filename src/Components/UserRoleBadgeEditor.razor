@@ -1,0 +1,244 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Identity
+
+@typeparam TUser where TUser : IdentityUser<TUserKey>
+@typeparam TUserKey where TUserKey : IEquatable<TUserKey>
+
+@inject UserManager<TUser> UserManager
+@inject RoleManager<IdentityRole<TUserKey>> RoleManager
+
+<div class="d-flex flex-column gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-1">
+        @if (_isSuperAdmin)
+        {
+            <span class="badge bg-danger">@SuperAdministratorRole</span>
+        }
+        @if (_isAdmin)
+        {
+            <span class="badge bg-primary">@AdministratorRole</span>
+        }
+        @if (_isSubscriber)
+        {
+            <span class="badge bg-success">@SubscriberRole</span>
+        }
+        @if (!_isSuperAdmin && !_isAdmin && !_isSubscriber)
+        {
+            <span class="small text-muted">No roles assigned</span>
+        }
+    </div>
+
+    <div class="d-flex flex-wrap gap-1">
+        @if (_actorIsAdmin || _actorIsSuperAdmin)
+        {
+            <button type="button"
+                    class="btn btn-sm @(_isSubscriber ? "btn-outline-success" : "btn-outline-secondary")"
+                    disabled="@_isBusy"
+                    @onclick="@(() => ToggleRoleAsync(SubscriberRole, !_isSubscriber))">
+                @(_isSubscriber ? $"Revoke {SubscriberRole}" : $"Grant {SubscriberRole}")
+            </button>
+        }
+
+        @if (_actorIsSuperAdmin)
+        {
+            <button type="button"
+                    class="btn btn-sm @(_isAdmin ? "btn-outline-primary" : "btn-outline-secondary")"
+                    disabled="@_isBusy"
+                    @onclick="@(() => ToggleRoleAsync(AdministratorRole, !_isAdmin))">
+                @(_isAdmin ? $"Revoke {AdministratorRole}" : $"Grant {AdministratorRole}")
+            </button>
+
+            @if (_isSuperAdmin)
+            {
+                <button type="button"
+                        class="btn btn-sm btn-outline-danger"
+                        disabled="@_isBusy"
+                        @onclick="@(() => ToggleRoleAsync(SuperAdministratorRole, false))">
+                    Revoke @SuperAdministratorRole
+                </button>
+            }
+            else
+            {
+                <button type="button"
+                        class="btn btn-sm btn-outline-danger"
+                        disabled="@_isBusy"
+                        @onclick="@TransferSuperAdminAsync">
+                    Transfer @SuperAdministratorRole
+                </button>
+            }
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(_statusMessage))
+    {
+        <div class="small @(_statusIsError ? "text-danger" : "text-success")">@_statusMessage</div>
+    }
+</div>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthStateTask { get; set; }
+
+    [Parameter, EditorRequired]
+    public TUser User { get; set; } = default!;
+
+    [Parameter]
+    public string SuperAdministratorRole { get; set; } = "SuperAdministrator";
+
+    [Parameter]
+    public string AdministratorRole { get; set; } = "Administrator";
+
+    [Parameter]
+    public string SubscriberRole { get; set; } = "Subscriber";
+
+    [Parameter]
+    public EventCallback OnRolesChanged { get; set; }
+
+    private TUserKey? _loadedUserId;
+    private bool _actorIsSuperAdmin;
+    private bool _actorIsAdmin;
+    private bool _isSuperAdmin;
+    private bool _isAdmin;
+    private bool _isSubscriber;
+    private bool _isBusy;
+    private string? _statusMessage;
+    private bool _statusIsError;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (User.Id.Equals(_loadedUserId))
+            return;
+
+        _loadedUserId = User.Id;
+        await LoadStateAsync();
+    }
+
+    private async Task LoadStateAsync()
+    {
+        if (AuthStateTask is not null)
+        {
+            var authState = await AuthStateTask;
+            _actorIsSuperAdmin = authState.User.IsInRole(SuperAdministratorRole);
+            _actorIsAdmin = authState.User.IsInRole(AdministratorRole);
+        }
+
+        _isSuperAdmin = await UserManager.IsInRoleAsync(User, SuperAdministratorRole);
+        _isAdmin = await UserManager.IsInRoleAsync(User, AdministratorRole);
+        _isSubscriber = await UserManager.IsInRoleAsync(User, SubscriberRole);
+    }
+
+    private async Task ToggleRoleAsync(string roleName, bool grant)
+    {
+        if (roleName == SubscriberRole && !_actorIsAdmin && !_actorIsSuperAdmin)
+        {
+            SetStatus($"Only an {AdministratorRole} or {SuperAdministratorRole} can modify {SubscriberRole}.", true);
+            return;
+        }
+
+        if ((roleName == AdministratorRole || roleName == SuperAdministratorRole) && !_actorIsSuperAdmin)
+        {
+            SetStatus($"Only a {SuperAdministratorRole} can modify {roleName}.", true);
+            return;
+        }
+
+        _isBusy = true;
+        _statusMessage = null;
+
+        try
+        {
+            if (!await RoleManager.RoleExistsAsync(roleName))
+                await RoleManager.CreateAsync(new IdentityRole<TUserKey>(roleName));
+
+            var target = await UserManager.FindByIdAsync(User.Id.ToString()!);
+            if (target is null)
+            {
+                SetStatus("User no longer exists.", true);
+                return;
+            }
+
+            var result = grant
+                ? await UserManager.AddToRoleAsync(target, roleName)
+                : await UserManager.RemoveFromRoleAsync(target, roleName);
+
+            if (!result.Succeeded)
+            {
+                SetStatus(string.Join(", ", result.Errors.Select(e => e.Description)), true);
+                return;
+            }
+
+            await UserManager.UpdateSecurityStampAsync(target);
+            SetStatus(grant ? $"Granted {roleName}." : $"Revoked {roleName}.", false);
+            await LoadStateAsync();
+
+            if (OnRolesChanged.HasDelegate)
+                await OnRolesChanged.InvokeAsync();
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task TransferSuperAdminAsync()
+    {
+        if (!_actorIsSuperAdmin)
+        {
+            SetStatus($"Only a {SuperAdministratorRole} can transfer {SuperAdministratorRole}.", true);
+            return;
+        }
+
+        _isBusy = true;
+        _statusMessage = null;
+
+        try
+        {
+            if (!await RoleManager.RoleExistsAsync(SuperAdministratorRole))
+                await RoleManager.CreateAsync(new IdentityRole<TUserKey>(SuperAdministratorRole));
+
+            var holders = await UserManager.GetUsersInRoleAsync(SuperAdministratorRole);
+            foreach (var holder in holders.Where(h => !h.Id.Equals(User.Id)))
+            {
+                var removeResult = await UserManager.RemoveFromRoleAsync(holder, SuperAdministratorRole);
+                if (!removeResult.Succeeded)
+                {
+                    SetStatus(string.Join(", ", removeResult.Errors.Select(e => e.Description)), true);
+                    return;
+                }
+
+                await UserManager.UpdateSecurityStampAsync(holder);
+            }
+
+            var target = await UserManager.FindByIdAsync(User.Id.ToString()!);
+            if (target is null)
+            {
+                SetStatus("User no longer exists.", true);
+                return;
+            }
+
+            var addResult = await UserManager.AddToRoleAsync(target, SuperAdministratorRole);
+            if (!addResult.Succeeded)
+            {
+                SetStatus(string.Join(", ", addResult.Errors.Select(e => e.Description)), true);
+                return;
+            }
+
+            await UserManager.UpdateSecurityStampAsync(target);
+            SetStatus($"Transferred {SuperAdministratorRole}.", false);
+            await LoadStateAsync();
+
+            if (OnRolesChanged.HasDelegate)
+                await OnRolesChanged.InvokeAsync();
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private void SetStatus(string message, bool isError)
+    {
+        _statusMessage = message;
+        _statusIsError = isError;
+    }
+}
+
