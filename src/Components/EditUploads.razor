@@ -1,0 +1,396 @@
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.EntityFrameworkCore
+
+@typeparam TDbContext where TDbContext : DbContext, IMediaAssetDbContext
+
+@inject IDbContextFactory<TDbContext> DbFactory
+@inject NavigationManager NavigationManager
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h3 class="mb-0">@(_filterIds.Count > 0 ? "Edit Uploaded Media" : "Edit All Media")</h3>
+        <div class="text-muted small">
+            Enter comma-separated keywords and a description (both required, max 255 characters).
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        @if (_filterIds.Count > 0)
+        {
+            <button type="button"
+                    class="btn btn-outline-secondary"
+                    @onclick="@ShowAllAsync">
+                Show All Media
+            </button>
+        }
+        @if (_items.Count > 0)
+        {
+            <button type="button"
+                    class="btn btn-primary"
+                    disabled="@_isSaving"
+                    @onclick="@SaveAllAsync">
+                Save All
+            </button>
+        }
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(_globalMessage))
+{
+    <div class="alert @(_globalIsError ? "alert-danger" : "alert-success") alert-dismissible fade show" role="alert">
+        @_globalMessage
+        <button type="button" class="btn-close" aria-label="Close" @onclick="@(() => _globalMessage = null)"></button>
+    </div>
+}
+
+@if (_isLoading)
+{
+    <p class="text-muted">Loading media files...</p>
+}
+else if (_items.Count == 0)
+{
+    <div class="alert alert-info">
+        No media files found.
+        @if (!string.IsNullOrWhiteSpace(UploadUrl))
+        {
+            <a href="@UploadUrl" class="alert-link">Upload media files</a><text>.</text>
+        }
+    </div>
+}
+else
+{
+    <div class="vstack gap-3">
+        @foreach (var item in _items)
+        {
+            <div class="card" @key="item.Asset.Id">
+                <div class="card-body">
+                    <div class="row g-3 align-items-start">
+                        <div class="col-12 col-sm-3 col-md-2 text-center">
+                            @if (item.Asset.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <img src="@EndpointUrl/@item.Asset.Id?thumb=true"
+                                     class="img-fluid rounded border"
+                                     alt="@item.Asset.OriginalFileName"
+                                     style="max-height: 120px; width: 100%; object-fit: cover;" />
+                            }
+                            else if (item.Asset.ContentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <video class="rounded border w-100" controls preload="metadata" style="max-height: 120px; object-fit: cover;">
+                                    <source src="@EndpointUrl/@item.Asset.Id" type="@item.Asset.ContentType" />
+                                </video>
+                            }
+                            else
+                            {
+                                <div class="border rounded d-flex align-items-center justify-content-center bg-light text-muted small"
+                                     style="height: 100px;">
+                                    @item.Asset.ContentType
+                                </div>
+                            }
+                            <div class="small text-muted text-truncate mt-1" title="@item.Asset.OriginalFileName">
+                                @item.Asset.OriginalFileName
+                            </div>
+                            <div class="text-muted" style="font-size: 0.75rem;">
+                                @(item.Asset.SizeBytes / 1024) KB
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-sm-9 col-md-10">
+                            <div class="mb-2">
+                                <label for="keyword-@item.Asset.Id" class="form-label small fw-semibold mb-1">
+                                    Keywords <span class="text-danger">*</span>
+                                </label>
+                                <input id="keyword-@item.Asset.Id"
+                                       type="text"
+                                       maxlength="255"
+                                       class="form-control form-control-sm @(item.KeywordError is not null ? "is-invalid" : string.Empty)"
+                                       placeholder="Comma-separated keywords (e.g. economics, chart, 2026)"
+                                       @bind="item.Keyword" />
+                                @if (item.KeywordError is not null)
+                                {
+                                    <div class="invalid-feedback">@item.KeywordError</div>
+                                }
+                                else
+                                {
+                                    <div class="form-text text-end">@(item.Keyword.Length) / 255</div>
+                                }
+                            </div>
+
+                            <div class="mb-2">
+                                <label for="desc-@item.Asset.Id" class="form-label small fw-semibold mb-1">
+                                    Description <span class="text-danger">*</span>
+                                </label>
+                                <textarea id="desc-@item.Asset.Id"
+                                          rows="2"
+                                          maxlength="255"
+                                          class="form-control form-control-sm @(item.DescriptionError is not null ? "is-invalid" : string.Empty)"
+                                          placeholder="Brief description of this media file"
+                                          @bind="item.Description"></textarea>
+                                @if (item.DescriptionError is not null)
+                                {
+                                    <div class="invalid-feedback">@item.DescriptionError</div>
+                                }
+                                else
+                                {
+                                    <div class="form-text text-end">@(item.Description.Length) / 255</div>
+                                }
+                            </div>
+
+                            <div class="d-flex align-items-center justify-content-between">
+                                <div>
+                                    @if (!string.IsNullOrEmpty(item.StatusMessage))
+                                    {
+                                        <span class="small fw-semibold @(item.StatusIsError ? "text-danger" : "text-success")">
+                                            @item.StatusMessage
+                                        </span>
+                                    }
+                                </div>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-primary"
+                                        disabled="@_isSaving"
+                                        @onclick="@(() => SaveItemAsync(item))">
+                                    Save
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter]
+    public string? IdsQuery { get; set; }
+
+    [Parameter]
+    public string EndpointUrl { get; set; } = "/media";
+
+    [Parameter]
+    public string? UploadUrl { get; set; } = "/media/upload";
+
+    [Parameter]
+    public string EditUrl { get; set; } = "/media/edit";
+
+    private sealed class EditableMediaItem
+    {
+        public required MediaAsset Asset { get; init; }
+        public string Keyword { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public string? KeywordError { get; set; }
+        public string? DescriptionError { get; set; }
+        public string? StatusMessage { get; set; }
+        public bool StatusIsError { get; set; }
+    }
+
+    private readonly List<EditableMediaItem> _items = [];
+    private HashSet<int> _filterIds = [];
+    private bool _isLoading = true;
+    private bool _isSaving;
+    private string? _globalMessage;
+    private bool _globalIsError;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _filterIds = ParseIds(IdsQuery);
+        await LoadAssetsAsync();
+    }
+
+    private static HashSet<int> ParseIds(string? raw)
+    {
+        var result = new HashSet<int>();
+        if (string.IsNullOrWhiteSpace(raw))
+            return result;
+
+        foreach (var part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (int.TryParse(part, out var id))
+            {
+                result.Add(id);
+            }
+        }
+
+        return result;
+    }
+
+    private async Task LoadAssetsAsync()
+    {
+        _isLoading = true;
+        _items.Clear();
+
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+
+            var query = db.MediaAssets.AsNoTracking();
+            if (_filterIds.Count > 0)
+            {
+                query = query.Where(a => _filterIds.Contains(a.Id));
+            }
+
+            var assets = await query
+                .OrderByDescending(a => a.UploadedUtc)
+                .ToListAsync();
+
+            foreach (var asset in assets)
+            {
+                _items.Add(new EditableMediaItem
+                {
+                    Asset = asset,
+                    Keyword = asset.Keyword,
+                    Description = asset.Description
+                });
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private Task ShowAllAsync()
+    {
+        NavigationManager.NavigateTo(EditUrl);
+        return Task.CompletedTask;
+    }
+
+    private static bool ValidateItem(EditableMediaItem item)
+    {
+        item.KeywordError = null;
+        item.DescriptionError = null;
+
+        var keyword = item.Keyword.Trim();
+        var description = item.Description.Trim();
+
+        if (string.IsNullOrEmpty(keyword))
+        {
+            item.KeywordError = "Keywords are required.";
+        }
+        else if (keyword.Length > 255)
+        {
+            item.KeywordError = "Keywords cannot exceed 255 characters.";
+        }
+
+        if (string.IsNullOrEmpty(description))
+        {
+            item.DescriptionError = "Description is required.";
+        }
+        else if (description.Length > 255)
+        {
+            item.DescriptionError = "Description cannot exceed 255 characters.";
+        }
+
+        return item.KeywordError is null && item.DescriptionError is null;
+    }
+
+    private async Task SaveItemAsync(EditableMediaItem item)
+    {
+        _globalMessage = null;
+        item.StatusMessage = null;
+
+        if (!ValidateItem(item))
+        {
+            item.StatusMessage = "✕ Please fix validation errors.";
+            item.StatusIsError = true;
+            return;
+        }
+
+        _isSaving = true;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var entity = await db.MediaAssets.FindAsync(item.Asset.Id);
+            if (entity is null)
+            {
+                item.StatusMessage = "✕ Media asset no longer exists.";
+                item.StatusIsError = true;
+                return;
+            }
+
+            entity.Keyword = item.Keyword.Trim();
+            entity.Description = item.Description.Trim();
+            await db.SaveChangesAsync();
+
+            item.Keyword = entity.Keyword;
+            item.Description = entity.Description;
+            item.StatusMessage = "✓ Saved";
+            item.StatusIsError = false;
+        }
+        catch (DbUpdateException ex)
+        {
+            item.StatusMessage = $"✕ Save failed: {ex.Message}";
+            item.StatusIsError = true;
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task SaveAllAsync()
+    {
+        _globalMessage = null;
+        var allValid = true;
+
+        foreach (var item in _items)
+        {
+            item.StatusMessage = null;
+            if (!ValidateItem(item))
+            {
+                item.StatusMessage = "✕ Please fix validation errors.";
+                item.StatusIsError = true;
+                allValid = false;
+            }
+        }
+
+        if (!allValid)
+        {
+            _globalMessage = "Please fix validation errors before saving all items.";
+            _globalIsError = true;
+            return;
+        }
+
+        _isSaving = true;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var ids = _items.Select(i => i.Asset.Id).ToList();
+            var entities = await db.MediaAssets
+                .Where(a => ids.Contains(a.Id))
+                .ToDictionaryAsync(a => a.Id);
+
+            var savedCount = 0;
+            foreach (var item in _items)
+            {
+                if (!entities.TryGetValue(item.Asset.Id, out var entity))
+                {
+                    item.StatusMessage = "✕ Media asset no longer exists.";
+                    item.StatusIsError = true;
+                    continue;
+                }
+
+                entity.Keyword = item.Keyword.Trim();
+                entity.Description = item.Description.Trim();
+                item.Keyword = entity.Keyword;
+                item.Description = entity.Description;
+                item.StatusMessage = "✓ Saved";
+                item.StatusIsError = false;
+                savedCount++;
+            }
+
+            await db.SaveChangesAsync();
+
+            _globalMessage = $"Saved details for {savedCount} media file(s).";
+            _globalIsError = false;
+        }
+        catch (DbUpdateException ex)
+        {
+            _globalMessage = $"Save failed: {ex.Message}";
+            _globalIsError = true;
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}
+

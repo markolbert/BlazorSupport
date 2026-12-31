@@ -1,48 +1,198 @@
 ﻿@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
 @using Microsoft.EntityFrameworkCore
 
 @typeparam TDbContext where TDbContext : DbContext, IMediaAssetDbContext
 
-<div class="mb-3">
-    <label for="mediaFileInput" class="form-label">Select image or media files</label>
-    <div class="input-group">
-        <input @ref="_fileInput"
-               id="mediaFileInput"
-               type="file"
-               class="form-control"
-               multiple
-               disabled="@_isUploading"
-               accept="@AcceptedMimeTypes" />
-        <button class="btn btn-primary"
-                type="button"
-                disabled="@_isUploading"
-                @onclick="@StartUploadAsync">
-            Upload
-        </button>
-    </div>
-</div>
+@if (EffectiveOfferUploadOptions)
+{
+    <div class="card mb-4">
+        <div class="card-body">
+            <fieldset class="mb-3">
+                <legend class="col-form-label pt-0 fw-semibold">Upload Strategy</legend>
 
-@if (_isUploading)
+                <div class="form-check">
+                    <input class="form-check-input"
+                           type="radio"
+                           name="uploadMode"
+                           id="modeAuto"
+                           value="@UploadMode.AutoBySize"
+                           checked="@(_selectedMode == UploadMode.AutoBySize)"
+                           @onchange="@(() => _selectedMode = UploadMode.AutoBySize)" />
+                    <label class="form-check-label" for="modeAuto">
+                        Auto by file size (use <code>InputFile</code> for small files, <code>MapPost</code> XHR for large files)
+                    </label>
+                </div>
+
+                <div class="form-check">
+                    <input class="form-check-input"
+                           type="radio"
+                           name="uploadMode"
+                           id="modeInputFile"
+                           value="@UploadMode.AlwaysInputFile"
+                           checked="@(_selectedMode == UploadMode.AlwaysInputFile)"
+                           @onchange="@(() => _selectedMode = UploadMode.AlwaysInputFile)" />
+                    <label class="form-check-label" for="modeInputFile">
+                        Always use <code>InputFile</code> (pure Blazor / SignalR, no JS)
+                    </label>
+                </div>
+
+                <div class="form-check">
+                    <input class="form-check-input"
+                           type="radio"
+                           name="uploadMode"
+                           id="modeXhr"
+                           value="@UploadMode.AlwaysXhr"
+                           checked="@(_selectedMode == UploadMode.AlwaysXhr)"
+                           @onchange="@(() => _selectedMode = UploadMode.AlwaysXhr)" />
+                    <label class="form-check-label" for="modeXhr">
+                        Always use <code>MapPost</code> XHR
+                    </label>
+                </div>
+            </fieldset>
+
+            @if (_selectedMode == UploadMode.AutoBySize)
+            {
+                <div class="row g-2 align-items-center mb-3">
+                    <div class="col-auto">
+                        <label for="thresholdMb" class="col-form-label small text-muted">
+                            <code>InputFile</code> max size threshold (MB):
+                        </label>
+                    </div>
+                    <div class="col-auto" style="width: 100px;">
+                        <input id="thresholdMb"
+                               type="number"
+                               min="1"
+                               max="50"
+                               class="form-control form-control-sm"
+                               @bind="_inputFileThresholdMb" />
+                    </div>
+                </div>
+            }
+
+            <div class="form-check form-switch">
+                <input class="form-check-input"
+                       type="checkbox"
+                       id="showProgress"
+                       @bind="_showProgressBar" />
+                <label class="form-check-label" for="showProgress">
+                    Show progress bar during upload
+                </label>
+            </div>
+
+            <div class="form-check form-switch mt-2">
+                <input class="form-check-input"
+                       type="checkbox"
+                       id="convertGifToWebp"
+                       @bind="_convertGifToWebp" />
+                <label class="form-check-label" for="convertGifToWebp">
+                    Convert GIF images to WebP (generates thumbnail, may lose animation)
+                </label>
+            </div>
+
+            <div class="row g-3 align-items-center mt-2">
+                <div class="col-auto">
+                    <label for="fullWebpQuality" class="col-form-label small text-muted">
+                        Full image WebP quality (@MediaUploadProcessor.MinWebpQuality–@MediaUploadProcessor.MaxWebpQuality):
+                    </label>
+                </div>
+                <div class="col-auto" style="width: 90px;">
+                    <input id="fullWebpQuality"
+                           type="number"
+                           min="@MediaUploadProcessor.MinWebpQuality"
+                           max="@MediaUploadProcessor.MaxWebpQuality"
+                           class="form-control form-control-sm"
+                           @bind="_fullImageWebpQuality"
+                           @bind:after="@ClampWebpQualities" />
+                </div>
+
+                <div class="col-auto">
+                    <label for="thumbWebpQuality" class="col-form-label small text-muted">
+                        Thumbnail WebP quality (@MediaUploadProcessor.MinWebpQuality–@MediaUploadProcessor.MaxWebpQuality):
+                    </label>
+                </div>
+                <div class="col-auto" style="width: 90px;">
+                    <input id="thumbWebpQuality"
+                           type="number"
+                           min="@MediaUploadProcessor.MinWebpQuality"
+                           max="@MediaUploadProcessor.MaxWebpQuality"
+                           class="form-control form-control-sm"
+                           @bind="_thumbnailWebpQuality"
+                           @bind:after="@ClampWebpQualities" />
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_selectedMode == UploadMode.AlwaysXhr)
+{
+    <div class="mb-3">
+        <label for="mediaFileInput" class="form-label">Select media files</label>
+        <div class="input-group">
+            <input @ref="_xhrFileInput"
+                   id="mediaFileInput"
+                   type="file"
+                   class="form-control"
+                   multiple
+                   disabled="@_isUploading"
+                   accept="@AcceptedMimeTypes" />
+            <button class="btn btn-primary"
+                    type="button"
+                    disabled="@_isUploading"
+                    @onclick="@StartXhrOnlyUploadAsync">
+                Upload
+            </button>
+        </div>
+    </div>
+}
+else
+{
+    <div class="mb-3">
+        <label for="inputFilePicker" class="form-label">Select media files</label>
+        <InputFile @ref="_inputFile"
+                   @key="_inputKey"
+                   id="inputFilePicker"
+                   class="form-control"
+                   multiple
+                   disabled="@_isUploading"
+                   accept="@AcceptedMimeTypes"
+                   OnChange="@HandleInputFilesSelected" />
+        @if (EffectiveOfferUploadOptions && _selectedMode == UploadMode.AutoBySize)
+        {
+            <div class="form-text">
+                Files up to <strong>@_inputFileThresholdMb MB</strong> are processed directly via <code>InputFile</code>.
+                Larger files are automatically uploaded via <code>MapPost</code> XHR.
+            </div>
+        }
+    </div>
+}
+
+@if (_isUploading && (_showProgressBar || _isXhrUploading))
 {
     <div class="mb-3">
         <div class="d-flex justify-content-between align-items-center small text-muted mb-1">
-            <span>@(ShowProgressBar ? $"Uploading... {_progressPercent}%" : "Uploading...")</span>
-            <button class="btn btn-sm btn-outline-danger"
-                    type="button"
-                    @onclick="@CancelUploadAsync">
-                Cancel
-            </button>
+            <span>@UploadStatusText</span>
+            @if (_isXhrUploading)
+            {
+                <button class="btn btn-sm btn-outline-danger"
+                        type="button"
+                        @onclick="@CancelUploadAsync">
+                    Cancel
+                </button>
+            }
         </div>
-        @if (ShowProgressBar)
+        @if (_showProgressBar)
         {
-            <div class="progress" role="progressbar" aria-valuenow="@_progressPercent" aria-valuemin="0" aria-valuemax="100">
+            <div class="progress" role="progressbar" aria-valuenow="@ActiveProgressPercent" aria-valuemin="0" aria-valuemax="100">
                 <div class="progress-bar progress-bar-striped progress-bar-animated"
-                     style="width: @(_progressPercent)%">
+                     style="width: @(ActiveProgressPercent)%">
                 </div>
             </div>
         }
     </div>
 }
+
 @if (_results.Count > 0)
 {
     <ul class="list-group mb-3">
@@ -56,4 +206,64 @@
             </li>
         }
     </ul>
+}
+
+@if (!string.IsNullOrWhiteSpace(EditUrl) && _lastUploadedIds.Count > 0)
+{
+    <div class="alert alert-info d-flex justify-content-between align-items-center mt-3" role="status">
+        <span>
+            Uploaded <strong>@_lastUploadedIds.Count</strong> file(s). Would you like to add keywords and descriptions?
+        </span>
+        <div class="d-flex gap-2">
+            <a class="btn btn-sm btn-primary"
+               href="@BuildEditUrl()">
+                Edit Keywords &amp; Descriptions
+            </a>
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    @onclick="@(() => _lastUploadedIds.Clear())">
+                Dismiss
+            </button>
+        </div>
+    </div>
+}
+
+@if (ShowRecentlyUploaded && _uploadedAssets.Count > 0)
+{
+    <div class="d-flex justify-content-between align-items-center mt-4 mb-2">
+        <h5 class="mb-0">Recently Uploaded (@_uploadedAssets.Count)</h5>
+        <button type="button"
+                class="btn btn-sm btn-outline-secondary"
+                @onclick="@ClearRecentlyUploaded">
+            Clear
+        </button>
+    </div>
+    <div class="row g-3">
+        @foreach (var asset in _uploadedAssets)
+        {
+            <div class="col-md-4 col-lg-3" @key="asset.Id">
+                <div class="card h-100">
+                    @if (asset.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                    {
+                        <img src="@EndpointUrl/@asset.Id?thumb=true"
+                             class="card-img-top"
+                             alt="@asset.OriginalFileName"
+                             style="height: 160px; object-fit: cover;" />
+                    }
+                    else if (asset.ContentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase))
+                    {
+                        <video class="card-img-top" controls preload="metadata" style="height: 160px; object-fit: cover;">
+                            <source src="@EndpointUrl/@asset.Id" type="@asset.ContentType" />
+                        </video>
+                    }
+                    <div class="card-body p-2">
+                        <div class="small text-truncate" title="@asset.OriginalFileName">@asset.OriginalFileName</div>
+                        <div class="text-muted" style="font-size: 0.75rem;">
+                            @(asset.SizeBytes / 1024) KB
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
 }
