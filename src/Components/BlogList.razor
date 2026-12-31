@@ -1,0 +1,333 @@
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.EntityFrameworkCore
+
+@typeparam TDbContext where TDbContext : DbContext, IBlogDbContext<TUserKey>
+@typeparam TUserKey where TUserKey : IEquatable<TUserKey>
+
+@inject IDbContextFactory<TDbContext> DbFactory
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0">Blog Entries</h3>
+    @if (!string.IsNullOrWhiteSpace(EditUrl))
+    {
+        <a class="btn btn-primary" href="@EditUrl">New Blog Entry</a>
+    }
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-12 col-md-4">
+                <label for="filterTitle" class="form-label small fw-semibold mb-1">Title</label>
+                <input id="filterTitle"
+                       type="text"
+                       class="form-control form-control-sm"
+                       placeholder="Filter by title..."
+                       @bind="_titleFilter"
+                       @bind:event="oninput" />
+            </div>
+
+            <div class="col-12 col-md-4">
+                <label for="filterCategories" class="form-label small fw-semibold mb-1">Categories</label>
+                <input id="filterCategories"
+                       type="text"
+                       class="form-control form-control-sm"
+                       placeholder="Filter by category..."
+                       @bind="_categoryFilter"
+                       @bind:event="oninput" />
+            </div>
+
+            <div class="col-12 col-md-4">
+                <label for="filterTags" class="form-label small fw-semibold mb-1">Tags</label>
+                <input id="filterTags"
+                       type="text"
+                       class="form-control form-control-sm"
+                       placeholder="Filter by tag..."
+                       @bind="_tagFilter"
+                       @bind:event="oninput" />
+            </div>
+
+            <div class="col-12 col-md-3">
+                <label for="dateFieldSelect" class="form-label small fw-semibold mb-1">Date Filter Basis</label>
+                <select id="dateFieldSelect"
+                        class="form-select form-select-sm"
+                        @bind="_dateField">
+                    <option value="@DateFieldMode.Effective">Created / Last Edited</option>
+                    <option value="@DateFieldMode.Created">Created Only</option>
+                    <option value="@DateFieldMode.LastEdited">Last Edited Only</option>
+                </select>
+            </div>
+
+            <div class="col-6 col-md-3">
+                <label for="filterFromDate" class="form-label small fw-semibold mb-1">From (UTC)</label>
+                <input id="filterFromDate"
+                       type="date"
+                       class="form-control form-control-sm"
+                       @bind="_fromDate" />
+            </div>
+
+            <div class="col-6 col-md-3">
+                <label for="filterToDate" class="form-label small fw-semibold mb-1">To (UTC)</label>
+                <input id="filterToDate"
+                       type="date"
+                       class="form-control form-control-sm"
+                       @bind="_toDate" />
+            </div>
+
+            <div class="col-12 col-md-3">
+                <label for="sortOrderSelect" class="form-label small fw-semibold mb-1">Sort Order</label>
+                <select id="sortOrderSelect"
+                        class="form-select form-select-sm"
+                        @bind="_sortDescending">
+                    <option value="true">Date Descending (Newest)</option>
+                    <option value="false">Date Ascending (Oldest)</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mt-3">
+            <span class="small text-muted">
+                Showing @FilteredEntries.Count of @_allEntries.Count entries
+            </span>
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    @onclick="@ClearFilters">
+                Clear Filters
+            </button>
+        </div>
+    </div>
+</div>
+
+@if (_isLoading)
+{
+    <p class="text-muted">Loading blog entries...</p>
+}
+else if (_allEntries.Count == 0)
+{
+    <div class="alert alert-info">
+        No blog entries exist yet.
+        @if (!string.IsNullOrWhiteSpace(EditUrl))
+        {
+            <a href="@EditUrl" class="alert-link">Create the first entry</a><text>.</text>
+        }
+    </div>
+}
+else if (FilteredEntries.Count == 0)
+{
+    <div class="alert alert-secondary">
+        No blog entries match the current filters.
+    </div>
+}
+else
+{
+    <div class="vstack gap-3">
+        @foreach (var entry in FilteredEntries)
+        {
+            <div class="card" @key="entry.Id">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start gap-3">
+                        @if (entry.ImageId.HasValue)
+                        {
+                            <img src="@MediaUrlPrefix/@entry.ImageId.Value?thumb=true"
+                                 alt="@(entry.Title ?? "Blog entry image")"
+                                 class="rounded border flex-shrink-0"
+                                 style="width: 110px; height: 84px; object-fit: cover;" />
+                        }
+                        <div class="flex-grow-1">
+                            <div class="small text-muted mb-1">
+                                Created @(entry.CreatedUtc.ToString("u"))
+                                @if (entry.LastEditedUtc.HasValue)
+                                {
+                                    <text> · Last edited @(entry.LastEditedUtc.Value.ToString("u"))</text>
+                                }
+                                · Author: <code>@entry.AuthorId</code>
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(entry.Title))
+                            {
+                                <h5 class="card-title mb-2">@entry.Title</h5>
+                            }
+
+                            <p class="card-text text-muted mb-2" style="white-space: pre-wrap;">@GetContentPreview(entry.Content)</p>
+
+                            <div class="d-flex flex-wrap gap-1">
+                                @foreach (var category in SplitCsv(entry.Category))
+                                {
+                                    <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle">
+                                        @category
+                                    </span>
+                                }
+                                @foreach (var tag in SplitCsv(entry.Tags))
+                                {
+                                    <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle">
+                                        #@tag
+                                    </span>
+                                }
+                            </div>
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(EditUrl))
+                        {
+                            <a class="btn btn-sm btn-outline-primary flex-shrink-0"
+                               href="@BuildEditLink(entry.Id)">
+                                Edit
+                            </a>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private enum DateFieldMode
+    {
+        Effective,
+        Created,
+        LastEdited
+    }
+
+    [Parameter]
+    public string EditUrl { get; set; } = "/blog/edit";
+
+    [Parameter]
+    public string MediaUrlPrefix { get; set; } = "/media";
+
+    [Parameter]
+    public int ContentPreviewLength { get; set; } = 300;
+
+    private readonly List<BlogEntry<TUserKey>> _allEntries = [];
+    private bool _isLoading = true;
+
+    private string _titleFilter = string.Empty;
+    private string _categoryFilter = string.Empty;
+    private string _tagFilter = string.Empty;
+    private DateFieldMode _dateField = DateFieldMode.Effective;
+    private DateTime? _fromDate;
+    private DateTime? _toDate;
+    private bool _sortDescending = true;
+
+    private List<BlogEntry<TUserKey>> FilteredEntries
+    {
+        get
+        {
+            IEnumerable<BlogEntry<TUserKey>> query = _allEntries;
+
+            if (!string.IsNullOrWhiteSpace(_titleFilter))
+            {
+                var term = _titleFilter.Trim();
+                query = query.Where(e =>
+                    !string.IsNullOrEmpty(e.Title)
+                    && e.Title.Contains(term, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (!string.IsNullOrWhiteSpace(_categoryFilter))
+            {
+                var term = _categoryFilter.Trim();
+                query = query.Where(e =>
+                    !string.IsNullOrEmpty(e.Category)
+                    && e.Category.Contains(term, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (!string.IsNullOrWhiteSpace(_tagFilter))
+            {
+                var term = _tagFilter.Trim();
+                query = query.Where(e =>
+                    !string.IsNullOrEmpty(e.Tags)
+                    && e.Tags.Contains(term, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (_fromDate.HasValue || _toDate.HasValue)
+            {
+                var fromUtc = _fromDate?.Date;
+                var toUtcExclusive = _toDate?.Date.AddDays(1);
+
+                query = query.Where(e =>
+                {
+                    var date = GetFilterDate(e);
+                    if (!date.HasValue)
+                        return false;
+
+                    if (fromUtc.HasValue && date.Value < fromUtc.Value)
+                        return false;
+
+                    if (toUtcExclusive.HasValue && date.Value >= toUtcExclusive.Value)
+                        return false;
+
+                    return true;
+                });
+            }
+
+            query = _sortDescending
+                ? query.OrderByDescending(GetSortDate)
+                : query.OrderBy(GetSortDate);
+
+            return query.ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var entries = await db.BlogEntries
+                .AsNoTracking()
+                .ToListAsync();
+
+            _allEntries.AddRange(entries);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private DateTime? GetFilterDate(BlogEntry<TUserKey> entry) => _dateField switch
+    {
+        DateFieldMode.Created => entry.CreatedUtc,
+        DateFieldMode.LastEdited => entry.LastEditedUtc,
+        _ => entry.LastEditedUtc ?? entry.CreatedUtc
+    };
+
+    private DateTime GetSortDate(BlogEntry<TUserKey> entry) => _dateField switch
+    {
+        DateFieldMode.Created => entry.CreatedUtc,
+        DateFieldMode.LastEdited => entry.LastEditedUtc ?? entry.CreatedUtc,
+        _ => entry.LastEditedUtc ?? entry.CreatedUtc
+    };
+
+    private void ClearFilters()
+    {
+        _titleFilter = string.Empty;
+        _categoryFilter = string.Empty;
+        _tagFilter = string.Empty;
+        _dateField = DateFieldMode.Effective;
+        _fromDate = null;
+        _toDate = null;
+        _sortDescending = true;
+    }
+
+    private string BuildEditLink(int id) => $"{EditUrl.TrimEnd('/')}/{id}";
+
+    private string GetContentPreview(string content)
+    {
+        var plainText = BlogHtmlSanitizer.ToPlainText(content);
+
+        if (ContentPreviewLength <= 0 || plainText.Length <= ContentPreviewLength)
+            return plainText;
+
+        return $"{plainText[..ContentPreviewLength].TrimEnd()}…";
+    }
+
+    private static IEnumerable<string> SplitCsv(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return [];
+
+        return raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+}
+

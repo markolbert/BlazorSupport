@@ -1,0 +1,1429 @@
+@using System.Reflection
+@using Microsoft.AspNetCore.Antiforgery
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.Extensions.Options
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+
+@typeparam TDbContext where TDbContext : DbContext, IBlogDbContext<TUserKey>
+@typeparam TUserKey where TUserKey : IEquatable<TUserKey>
+
+@inject IJSRuntime Js
+@inject AntiforgeryStateProvider AntiforgeryStateProvider
+@inject IOptions<AntiforgeryOptions> AntiforgeryOptions
+@inject IDbContextFactory<TDbContext> DbFactory
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">@(IsEditing ? "Edit Blog Entry" : "New Blog Entry")</span>
+        @if (IsEditing && _createdUtc != default)
+        {
+            <span class="small text-muted">
+                Created @(_createdUtc.ToString("u"))
+                @if (_lastEditedUtc.HasValue)
+                {
+                    <text> · Edited @(_lastEditedUtc.Value.ToString("u"))</text>
+                }
+            </span>
+        }
+    </div>
+
+    <div class="card-body">
+        @if (!string.IsNullOrEmpty(_statusMessage))
+        {
+            <div class="alert @(_statusIsError ? "alert-danger" : "alert-success") alert-dismissible fade show" role="alert">
+                @_statusMessage
+                <button type="button"
+                        class="btn-close"
+                        aria-label="Close"
+                        @onclick="@(() => _statusMessage = null)"></button>
+            </div>
+        }
+
+        <div class="mb-3">
+            <label for="blogCategory" class="form-label fw-semibold">Category</label>
+            <input id="blogCategory"
+                   type="text"
+                   maxlength="255"
+                   class="form-control @(_categoryError is not null ? "is-invalid" : string.Empty)"
+                   placeholder="Optional comma-separated categories (e.g. economics, politics)"
+                   @bind="_category" />
+            @if (_categoryError is not null)
+            {
+                <div class="invalid-feedback">@_categoryError</div>
+            }
+            else
+            {
+                <div class="form-text text-end">@(_category?.Length ?? 0) / 255</div>
+            }
+        </div>
+
+        <div class="mb-3">
+            <label for="blogTitle" class="form-label fw-semibold">Title</label>
+            <input id="blogTitle"
+                   type="text"
+                   maxlength="500"
+                   class="form-control @(_titleError is not null ? "is-invalid" : string.Empty)"
+                   placeholder="Optional title"
+                   @bind="_title" />
+            @if (_titleError is not null)
+            {
+                <div class="invalid-feedback">@_titleError</div>
+            }
+            else
+            {
+                <div class="form-text text-end">@(_title?.Length ?? 0) / 500</div>
+            }
+        </div>
+
+        <div class="mb-3">
+            <label for="blogTags" class="form-label fw-semibold">Tags</label>
+            <input id="blogTags"
+                   type="text"
+                   maxlength="255"
+                   class="form-control @(_tagsError is not null ? "is-invalid" : string.Empty)"
+                   placeholder="Optional comma-separated tags (e.g. inflation, 2026, analysis)"
+                   @bind="_tags" />
+            @if (_tagsError is not null)
+            {
+                <div class="invalid-feedback">@_tagsError</div>
+            }
+            else
+            {
+                <div class="form-text text-end">@(_tags?.Length ?? 0) / 255</div>
+            }
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label fw-semibold">Featured Image</label>
+
+            @if (_featuredImageId.HasValue)
+            {
+                <div class="card card-body p-2 mb-2 bg-body-tertiary">
+                    <div class="d-flex flex-wrap gap-3 align-items-start">
+                        <img src="@BuildMediaUrl(_featuredImageId.Value, thumb: false)"
+                             alt="Featured image preview"
+                             class="rounded border"
+                             style="@GetFeaturedImagePreviewStyle()" />
+
+                        <div class="flex-grow-1" style="min-width: 220px;">
+                            <div class="small text-muted mb-2">
+                                Media ID: <code>@_featuredImageId.Value</code>
+                                @if (_featuredNaturalWidth.HasValue && _featuredNaturalHeight.HasValue)
+                                {
+                                    <text> · Original: @($"{_featuredNaturalWidth} × {_featuredNaturalHeight}")</text>
+                                }
+                            </div>
+
+                            <div class="row g-2 align-items-end mb-2">
+                                <div class="col-auto">
+                                    <label for="featuredWidth" class="form-label small mb-0">Width (px)</label>
+                                    <input id="featuredWidth"
+                                           type="number"
+                                           min="1"
+                                           class="form-control form-control-sm"
+                                           style="width: 100px;"
+                                           @bind="_featuredImageWidth"
+                                           @bind:after="@OnFeaturedWidthChanged" />
+                                </div>
+                                <div class="col-auto">
+                                    <label for="featuredHeight" class="form-label small mb-0">Height (px)</label>
+                                    <input id="featuredHeight"
+                                           type="number"
+                                           min="1"
+                                           class="form-control form-control-sm"
+                                           style="width: 100px;"
+                                           @bind="_featuredImageHeight"
+                                           @bind:after="@OnFeaturedHeightChanged" />
+                                </div>
+                                <div class="col-auto">
+                                    <div class="form-check mb-1">
+                                        <input id="featuredLockAspect"
+                                               type="checkbox"
+                                               class="form-check-input"
+                                               @bind="_featuredLockAspect" />
+                                        <label for="featuredLockAspect" class="form-check-label small">
+                                            Lock ratio
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary"
+                                        @onclick="@ToggleFeaturedPickerAsync">
+                                    Change Image
+                                </button>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-primary"
+                                        @onclick="@OpenFeaturedCropPanelAsync">
+                                    Crop
+                                </button>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary"
+                                        @onclick="@ResetFeaturedSize">
+                                    Reset Size
+                                </button>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-danger"
+                                        @onclick="@ClearFeaturedImageAsync">
+                                    Remove
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    @if (_showFeaturedCropPanel)
+                    {
+                        <div class="border-top mt-2 pt-2">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small fw-semibold">Crop Featured Image (saves a new WebP copy)</span>
+                                <button type="button"
+                                        class="btn-close"
+                                        aria-label="Close"
+                                        @onclick="@CloseFeaturedCropPanelAsync"></button>
+                            </div>
+                            <div class="text-center mb-2 tiptap-toolbar position-static border-0 p-0 bg-transparent">
+                                <div @ref="_featuredCropperContainer" class="d-inline-block"></div>
+                            </div>
+                            <div class="d-flex justify-content-end gap-2">
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary"
+                                        disabled="@_isCroppingFeatured"
+                                        @onclick="@CloseFeaturedCropPanelAsync">
+                                    Cancel
+                                </button>
+                                <button type="button"
+                                        class="btn btn-sm btn-primary"
+                                        disabled="@_isCroppingFeatured"
+                                        @onclick="@ApplyFeaturedCropAsync">
+                                    @(_isCroppingFeatured ? "Cropping..." : "Apply Crop")
+                                </button>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <div>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            @onclick="@ToggleFeaturedPickerAsync">
+                        Select Featured Image
+                    </button>
+                </div>
+            }
+
+            @if (_showFeaturedPicker)
+            {
+                <div class="card card-body bg-body-tertiary p-2 mt-2">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small fw-semibold">Choose Featured Image</span>
+                        <button type="button"
+                                class="btn-close"
+                                aria-label="Close"
+                                @onclick="@(() => _showFeaturedPicker = false)"></button>
+                    </div>
+
+                    @if (!_supportsMediaLibrary)
+                    {
+                        <div class="small text-muted">No media library is configured for this database context.</div>
+                    }
+                    else
+                    {
+                        <div class="input-group input-group-sm mb-2">
+                            <input type="text"
+                                   class="form-control"
+                                   placeholder="Search images by keywords, description, or filename..."
+                                   @bind="_mediaSearchTerm"
+                                   @bind:event="oninput" />
+                            @if (!string.IsNullOrEmpty(_mediaSearchTerm))
+                            {
+                                <button type="button"
+                                        class="btn btn-outline-secondary"
+                                        @onclick="@(() => _mediaSearchTerm = string.Empty)">
+                                    Clear
+                                </button>
+                            }
+                        </div>
+
+                        @if (_isLoadingMedia)
+                        {
+                            <div class="small text-muted py-2">Loading images...</div>
+                        }
+                        else if (_mediaImages.Count == 0)
+                        {
+                            <div class="small text-muted py-2">No uploaded images found.</div>
+                        }
+                        else if (FilteredMediaImages.Count == 0)
+                        {
+                            <div class="small text-muted py-2">No images match "@_mediaSearchTerm".</div>
+                        }
+                        else
+                        {
+                            <div class="row row-cols-2 row-cols-sm-3 row-cols-md-4 g-2 overflow-auto"
+                                 style="max-height: 260px;">
+                                @foreach (var asset in FilteredMediaImages)
+                                {
+                                    <div class="col" @key="asset.Id">
+                                        <button type="button"
+                                                class="card h-100 w-100 text-start p-0 overflow-hidden border bg-body"
+                                                title="@GetMediaTooltip(asset)"
+                                                @onclick="@(() => SelectFeaturedImage(asset))">
+                                            <img src="@BuildMediaUrl(asset.Id, thumb: true)"
+                                                 alt="@GetMediaAltText(asset)"
+                                                 class="w-100"
+                                                 style="height: 90px; object-fit: cover;" />
+                                            <div class="p-1">
+                                                <div class="small fw-semibold text-truncate">@asset.OriginalFileName</div>
+                                                @if (asset.Width.HasValue && asset.Height.HasValue)
+                                                {
+                                                    <div class="text-muted" style="font-size: 0.7rem;">@($"{asset.Width} × {asset.Height}")</div>
+                                                }
+                                            </div>
+                                        </button>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label fw-semibold">
+                Content <span class="text-danger">*</span>
+            </label>
+
+            <div class="tiptap-toolbar">
+                <div class="btn-toolbar gap-1" role="toolbar" aria-label="Editor formatting toolbar">
+                    <div class="btn-group btn-group-sm" role="group">
+                        <button type="button" class="btn btn-outline-secondary" title="Bold" @onclick="@(() => RunCommandAsync("bold"))"><strong>B</strong></button>
+                        <button type="button" class="btn btn-outline-secondary" title="Italic" @onclick="@(() => RunCommandAsync("italic"))"><em>I</em></button>
+                        <button type="button" class="btn btn-outline-secondary" title="Underline" @onclick="@(() => RunCommandAsync("underline"))"><u>U</u></button>
+                        <button type="button" class="btn btn-outline-secondary" title="Strikethrough" @onclick="@(() => RunCommandAsync("strike"))"><s>S</s></button>
+                    </div>
+
+                    <div class="btn-group btn-group-sm" role="group">
+                        <button type="button" class="btn btn-outline-secondary" title="Heading 1" @onclick="@(() => RunCommandAsync("heading", 1))">H1</button>
+                        <button type="button" class="btn btn-outline-secondary" title="Heading 2" @onclick="@(() => RunCommandAsync("heading", 2))">H2</button>
+                        <button type="button" class="btn btn-outline-secondary" title="Heading 3" @onclick="@(() => RunCommandAsync("heading", 3))">H3</button>
+                    </div>
+
+                    <div class="btn-group btn-group-sm" role="group">
+                        <button type="button" class="btn btn-outline-secondary" title="Bullet list" @onclick="@(() => RunCommandAsync("bulletList"))">• List</button>
+                        <button type="button" class="btn btn-outline-secondary" title="Numbered list" @onclick="@(() => RunCommandAsync("orderedList"))">1. List</button>
+                        <button type="button" class="btn btn-outline-secondary" title="Blockquote" @onclick="@(() => RunCommandAsync("blockquote"))">“ Quote</button>
+                        <button type="button" class="btn btn-outline-secondary" title="Code block" @onclick="@(() => RunCommandAsync("codeBlock"))">&lt;/&gt;</button>
+                        <button type="button" class="btn btn-outline-secondary" title="Horizontal rule" @onclick="@(() => RunCommandAsync("horizontalRule"))">―</button>
+                    </div>
+
+                    <select class="form-select form-select-sm w-auto"
+                            aria-label="Code block language"
+                            title="Insert or change code block language"
+                            @bind="_selectedCodeLanguage"
+                            @bind:after="@ApplyCodeBlockLanguageAsync">
+                        <option value="">Plain text</option>
+                        <option value="csharp">C#</option>
+                        <option value="xml">HTML / XML</option>
+                        <option value="css">CSS</option>
+                        <option value="javascript">JavaScript</option>
+                        <option value="typescript">TypeScript</option>
+                        <option value="json">JSON</option>
+                        <option value="sql">SQL</option>
+                        <option value="bash">Bash</option>
+                        <option value="powershell">PowerShell</option>
+                        <option value="yaml">YAML</option>
+                        <option value="python">Python</option>
+                        <option value="markdown">Markdown</option>
+                    </select>
+
+                    <div class="btn-group btn-group-sm" role="group">
+                        <button type="button" class="btn btn-outline-secondary" title="Insert/Edit link" @onclick="@ToggleLinkBar">Link</button>
+                        <button type="button" class="btn btn-outline-secondary" title="Insert image URL" @onclick="@ToggleImageBar">Image</button>
+                        <button type="button" class="btn btn-outline-secondary" title="Crop selected image" @onclick="@OpenCropPanelAsync">Crop</button>
+                    </div>
+
+                    <select class="form-select form-select-sm w-auto"
+                            aria-label="Image alignment"
+                            title="Wrap text around selected image"
+                            @bind="_selectedImageAlign"
+                            @bind:after="@ApplyImageAlignAsync">
+                        <option value="none">Img: No wrap</option>
+                        <option value="left">Img: Float left</option>
+                        <option value="right">Img: Float right</option>
+                        <option value="center">Img: Center</option>
+                    </select>
+
+                    <select class="form-select form-select-sm w-auto"
+                            aria-label="Columns layout"
+                            title="Insert or remove multi-column layout"
+                            @bind="_selectedColumnAction"
+                            @bind:after="@ApplyColumnsAsync">
+                        <option value="">Columns...</option>
+                        <option value="2">2 Columns (50/50)</option>
+                        <option value="3">3 Columns (33/33/33)</option>
+                        <option value="1-2">2 Columns (1/3 + 2/3)</option>
+                        <option value="2-1">2 Columns (2/3 + 1/3)</option>
+                        <option value="remove">Remove Columns</option>
+                    </select>
+
+                    <select class="form-select form-select-sm w-auto"
+                            aria-label="Table actions"
+                            title="Insert or edit tables"
+                            @bind="_selectedTableAction"
+                            @bind:after="@ApplyTableActionAsync">
+                        <option value="">Table...</option>
+                        <option value="insert">Insert 3×3 Table</option>
+                        <option value="addRowBefore">Add Row Above</option>
+                        <option value="addRowAfter">Add Row Below</option>
+                        <option value="deleteRow">Delete Row</option>
+                        <option value="addColumnBefore">Add Column Left</option>
+                        <option value="addColumnAfter">Add Column Right</option>
+                        <option value="deleteColumn">Delete Column</option>
+                        <option value="toggleHeaderRow">Toggle Header Row</option>
+                        <option value="mergeCells">Merge Cells</option>
+                        <option value="splitCell">Split Cell</option>
+                        <option value="deleteTable">Delete Table</option>
+                    </select>
+
+                    <div class="btn-group btn-group-sm" role="group">
+                        <button type="button" class="btn btn-outline-secondary" title="Undo" @onclick="@(() => RunCommandAsync("undo"))">↶</button>
+                        <button type="button" class="btn btn-outline-secondary" title="Redo" @onclick="@(() => RunCommandAsync("redo"))">↷</button>
+                    </div>
+                </div>
+
+                @if (_showLinkBar)
+                {
+                    <div class="input-group input-group-sm mt-2">
+                        <input type="url"
+                               class="form-control"
+                               placeholder="https://example.com (leave empty to remove link)"
+                               @bind="_linkUrl" />
+                        <button type="button" class="btn btn-outline-primary" @onclick="@ApplyLinkAsync">Apply</button>
+                        <button type="button" class="btn btn-outline-secondary" @onclick="@(() => _showLinkBar = false)">Close</button>
+                    </div>
+                }
+
+                @if (_showImageBar)
+                {
+                    <div class="card card-body bg-body-tertiary p-2 mt-2">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="small fw-semibold">Insert Image</span>
+                            <button type="button"
+                                    class="btn-close"
+                                    aria-label="Close"
+                                    @onclick="@(() => _showImageBar = false)"></button>
+                        </div>
+
+                        @if (_supportsMediaLibrary)
+                        {
+                            <div class="input-group input-group-sm mb-2">
+                                <input type="text"
+                                       class="form-control"
+                                       placeholder="Search images by keywords, description, or filename..."
+                                       @bind="_mediaSearchTerm"
+                                       @bind:event="oninput" />
+                                @if (!string.IsNullOrEmpty(_mediaSearchTerm))
+                                {
+                                    <button type="button"
+                                            class="btn btn-outline-secondary"
+                                            @onclick="@(() => _mediaSearchTerm = string.Empty)">
+                                        Clear
+                                    </button>
+                                }
+                            </div>
+
+                            @if (_isLoadingMedia)
+                            {
+                                <div class="small text-muted py-2">Loading images...</div>
+                            }
+                            else if (_mediaImages.Count == 0)
+                            {
+                                <div class="small text-muted py-2">No uploaded images found.</div>
+                            }
+                            else if (FilteredMediaImages.Count == 0)
+                            {
+                                <div class="small text-muted py-2">No images match "@_mediaSearchTerm".</div>
+                            }
+                            else
+                            {
+                                <div class="row row-cols-2 row-cols-sm-3 row-cols-md-4 g-2 overflow-auto mb-2"
+                                     style="max-height: 280px;">
+                                    @foreach (var asset in FilteredMediaImages)
+                                    {
+                                        <div class="col" @key="asset.Id">
+                                            <button type="button"
+                                                    class="card h-100 w-100 text-start p-0 overflow-hidden border bg-body"
+                                                    title="@GetMediaTooltip(asset)"
+                                                    @onclick="@(() => SelectMediaImageAsync(asset))">
+                                                <img src="@BuildMediaUrl(asset.Id, thumb: true)"
+                                                     alt="@GetMediaAltText(asset)"
+                                                     class="w-100"
+                                                     style="height: 100px; object-fit: cover;" />
+                                                <div class="p-1">
+                                                    <div class="small fw-semibold text-truncate">@asset.OriginalFileName</div>
+                                                    @if (asset.Width.HasValue && asset.Height.HasValue)
+                                                    {
+                                                        <div class="text-muted" style="font-size: 0.7rem;">@($"{asset.Width} × {asset.Height}")</div>
+                                                    }
+                                                    @if (!string.IsNullOrWhiteSpace(asset.Description))
+                                                    {
+                                                        <div class="text-muted text-truncate" style="font-size: 0.72rem;">@asset.Description</div>
+                                                    }
+                                                    @if (!string.IsNullOrWhiteSpace(asset.Keyword))
+                                                    {
+                                                        <div class="text-primary text-truncate" style="font-size: 0.7rem;">@asset.Keyword</div>
+                                                    }
+                                                </div>
+                                            </button>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        }
+
+                        <div class="input-group input-group-sm mb-2">
+                            <span class="input-group-text">Link URL</span>
+                            <input type="url"
+                                   class="form-control"
+                                   placeholder="Optional link when image is clicked (https://example.com)"
+                                   @bind="_imageLinkUrl" />
+                        </div>
+
+                        <div class="input-group input-group-sm">
+                            <input type="url"
+                                   class="form-control"
+                                   placeholder="Or enter image URL (/media/1 or https://example.com/image.webp)"
+                                   @bind="_imageUrl" />
+                            <button type="button" class="btn btn-outline-primary" @onclick="@ApplyImageAsync">Insert URL</button>
+                        </div>
+                    </div>
+                }
+
+                @if (_showCropPanel)
+                {
+                    <div class="card card-body bg-body-tertiary p-2 mt-2">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="small fw-semibold">Crop Image (saves a new WebP copy; original is preserved)</span>
+                            <button type="button"
+                                    class="btn-close"
+                                    aria-label="Close"
+                                    @onclick="@CloseCropPanelAsync"></button>
+                        </div>
+                        <div class="text-center mb-2">
+                            <div @ref="_cropperContainer" class="d-inline-block"></div>
+                        </div>
+                        <div class="d-flex justify-content-end gap-2">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary"
+                                    disabled="@_isCropping"
+                                    @onclick="@CloseCropPanelAsync">
+                                Cancel
+                            </button>
+                            <button type="button"
+                                    class="btn btn-sm btn-primary"
+                                    disabled="@_isCropping"
+                                    @onclick="@ApplyCropAsync">
+                                @(_isCropping ? "Cropping..." : "Apply Crop")
+                            </button>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="form-text mb-2">
+                Tip: To exit a code block, press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, press <kbd>Enter</kbd> three times in a row, press <kbd>↓</kbd> on the last line, or click <code>&lt;/&gt;</code>.
+            </div>
+
+            <div @ref="_editorElement" class="tiptap-surface border rounded p-3 bg-body"></div>
+
+            @if (_isLoading)
+            {
+                <div class="form-text">Loading blog entry...</div>
+            }
+        </div>
+
+        <div class="d-flex justify-content-end gap-2">
+            @if (OnCancel.HasDelegate)
+            {
+                <button type="button"
+                        class="btn btn-outline-secondary"
+                        disabled="@_isSaving"
+                        @onclick="@HandleCancelAsync">
+                    Cancel
+                </button>
+            }
+            <button type="button"
+                    class="btn btn-primary"
+                    disabled="@(_isSaving || _isLoading)"
+                    @onclick="@SaveAsync">
+                @(IsEditing ? "Update Entry" : "Save Entry")
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public int? EntryId { get; set; }
+
+    [Parameter]
+    public string ApiBaseUrl { get; set; } = "/blog-api";
+
+    [Parameter]
+    public string? MediaUploadUrl { get; set; } = "/media";
+
+    [Parameter]
+    public bool ResetAfterCreate { get; set; } = true;
+
+    [Parameter]
+    public EventCallback<BlogEntry<TUserKey>> OnSaved { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    private ElementReference _editorElement;
+    private IJSObjectReference? _module;
+    private bool _editorReady;
+    private int? _loadedEntryId;
+
+    private DateTime _createdUtc;
+    private DateTime? _lastEditedUtc;
+    private string? _category;
+    private string? _title;
+    private string? _tags;
+
+    private int? _featuredImageId;
+    private int? _featuredImageWidth;
+    private int? _featuredImageHeight;
+    private int? _featuredNaturalWidth;
+    private int? _featuredNaturalHeight;
+    private bool _featuredLockAspect = true;
+    private bool _showFeaturedPicker;
+    private bool _showFeaturedCropPanel;
+    private bool _featuredCropperInitialized;
+    private bool _isCroppingFeatured;
+    private ElementReference _featuredCropperContainer;
+
+    private string? _categoryError;
+    private string? _titleError;
+    private string? _tagsError;
+
+    private bool _showLinkBar;
+    private string _linkUrl = string.Empty;
+    private bool _showImageBar;
+    private string _imageUrl = string.Empty;
+    private string _imageLinkUrl = string.Empty;
+    private string _selectedCodeLanguage = string.Empty;
+    private string _selectedImageAlign = "none";
+    private string _selectedColumnAction = string.Empty;
+    private string _selectedTableAction = string.Empty;
+
+    private bool _showCropPanel;
+    private bool _cropperInitialized;
+    private bool _isCropping;
+    private int? _cropMediaId;
+    private string _cropImageUrl = string.Empty;
+    private ElementReference _cropperContainer;
+
+    // ReSharper disable once ClassNeverInstantiated.Local
+    private sealed record SelectedImageInfo(string? Src, int? MediaId, string? Alt, string? Href);
+
+    // ReSharper disable once ClassNeverInstantiated.Local
+    private sealed record CropApiResponse(bool Ok, int Id, string? Src, string? Error);
+
+    private bool _supportsMediaLibrary = true;
+    private bool _isLoadingMedia;
+    private bool _mediaLoaded;
+    private string _mediaSearchTerm = string.Empty;
+    private readonly List<MediaAsset> _mediaImages = [];
+
+    private List<MediaAsset> FilteredMediaImages
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(_mediaSearchTerm))
+                return _mediaImages;
+
+            var term = _mediaSearchTerm.Trim();
+            return _mediaImages
+                .Where(a =>
+                    a.Keyword.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || a.Description.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || a.OriginalFileName.Contains(term, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    private string? _statusMessage;
+    private bool _statusIsError;
+    private bool _isLoading;
+    private bool _isSaving;
+
+    private bool IsEditing => EntryId.HasValue;
+
+    // ReSharper disable once ClassNeverInstantiated.Local
+    private sealed record HttpBlogResponse(
+        bool Ok,
+        int Status,
+        string? Error,
+        int Id,
+        TUserKey? AuthorId,
+        DateTime CreatedUtc,
+        DateTime? LastEditedUtc,
+        string? Category,
+        string? Title,
+        string? Tags,
+        int? ImageId,
+        int? ImageWidth,
+        int? ImageHeight);
+
+    // ReSharper disable once ClassNeverInstantiated.Local
+    private sealed record FeaturedCropApiResponse(
+        bool Ok,
+        int Id,
+        int? Width,
+        int? Height,
+        string? Error);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        try
+        {
+            var token = AntiforgeryStateProvider.GetAntiforgeryToken();
+
+            _module = await Js.InvokeAsync<IJSObjectReference>("import", GetJsModulePath());
+            await _module.InvokeVoidAsync("createEditor", _editorElement, new
+            {
+                initialHtml = string.Empty,
+                mediaUploadUrl = MediaUploadUrl,
+                antiforgeryFieldName = token?.FormFieldName,
+                antiforgeryToken = token?.Value
+            });
+
+            _editorReady = true;
+
+            if (EntryId.HasValue)
+            {
+                await LoadEntryAsync(EntryId.Value);
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException)
+        {
+            // Circuit disconnected during initialization
+        }
+        catch (JSException ex)
+        {
+            _statusMessage = $"Unable to initialize rich-text editor: {ex.Message}";
+            _statusIsError = true;
+            StateHasChanged();
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_editorReady || EntryId == _loadedEntryId)
+            return;
+
+        if (!EntryId.HasValue)
+        {
+            _loadedEntryId = null;
+            ClearErrors();
+            _statusMessage = null;
+            ResetFields();
+            if (_module is not null)
+            {
+                try
+                {
+                    await _module.InvokeVoidAsync("setContent", _editorElement, string.Empty);
+                }
+                catch (JSDisconnectedException)
+                {
+                    // Ignore disconnect
+                }
+            }
+            return;
+        }
+
+        await LoadEntryAsync(EntryId.Value);
+    }
+
+    private async Task LoadEntryAsync(int entryId)
+    {
+        if (_module is null)
+            return;
+
+        _loadedEntryId = entryId;
+        ClearErrors();
+        _statusMessage = null;
+        _isLoading = true;
+
+        try
+        {
+            var url = $"{ApiBaseUrl.TrimEnd('/')}/{entryId}";
+            var response = await _module.InvokeAsync<HttpBlogResponse?>("loadEntryViaHttp", _editorElement, url);
+
+            if (response is null || !response.Ok)
+            {
+                _statusMessage = response?.Error ?? $"Blog entry #{entryId} was not found.";
+                _statusIsError = true;
+                ResetFields();
+                return;
+            }
+
+            _createdUtc = response.CreatedUtc;
+            _lastEditedUtc = response.LastEditedUtc;
+            _category = response.Category;
+            _title = response.Title;
+            _tags = response.Tags;
+            _featuredImageId = response.ImageId;
+            _featuredImageWidth = response.ImageWidth;
+            _featuredImageHeight = response.ImageHeight;
+            await LoadFeaturedNaturalDimensionsAsync();
+        }
+        catch (JSException ex)
+        {
+            _statusMessage = $"Failed to load blog entry: {ex.Message}";
+            _statusIsError = true;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_module is null || !_editorReady)
+        {
+            _statusMessage = "Editor is not ready yet.";
+            _statusIsError = true;
+            return;
+        }
+
+        _statusMessage = null;
+
+        if (!ValidateMetadata())
+            return;
+
+        _isSaving = true;
+        try
+        {
+            var token = AntiforgeryStateProvider.GetAntiforgeryToken();
+            var headerName = AntiforgeryOptions.Value.HeaderName ?? "RequestVerificationToken";
+            var url = EntryId.HasValue
+                ? $"{ApiBaseUrl.TrimEnd('/')}/{EntryId.Value}"
+                : ApiBaseUrl.TrimEnd('/');
+            var method = EntryId.HasValue ? "PUT" : "POST";
+
+            var response = await _module.InvokeAsync<HttpBlogResponse?>(
+                "saveEntryViaHttp",
+                _editorElement,
+                url,
+                method,
+                new
+                {
+                    category = NormalizeOptional(_category),
+                    title = NormalizeOptional(_title),
+                    tags = NormalizeOptional(_tags),
+                    imageId = _featuredImageId,
+                    imageWidth = _featuredImageWidth is > 0 ? _featuredImageWidth : null,
+                    imageHeight = _featuredImageHeight is > 0 ? _featuredImageHeight : null
+                },
+                headerName,
+                token?.Value);
+
+            if (response is null || !response.Ok)
+            {
+                _statusMessage = response?.Error ?? "Failed to save blog entry.";
+                _statusIsError = true;
+                return;
+            }
+
+            _createdUtc = response.CreatedUtc;
+            _lastEditedUtc = response.LastEditedUtc;
+            _statusMessage = EntryId.HasValue ? "Blog entry updated." : "Blog entry saved.";
+            _statusIsError = false;
+
+            if (!EntryId.HasValue && ResetAfterCreate)
+            {
+                ResetFields();
+                await _module.InvokeVoidAsync("setContent", _editorElement, string.Empty);
+            }
+
+            if (OnSaved.HasDelegate)
+            {
+                var saved = new BlogEntry<TUserKey>
+                {
+                    Id = response.Id,
+                    AuthorId = response.AuthorId ?? default!,
+                    CreatedUtc = response.CreatedUtc,
+                    LastEditedUtc = response.LastEditedUtc,
+                    Category = response.Category,
+                    Title = response.Title,
+                    Tags = response.Tags,
+                    ImageId = response.ImageId,
+                    ImageWidth = response.ImageWidth,
+                    ImageHeight = response.ImageHeight
+                };
+
+                await OnSaved.InvokeAsync(saved);
+            }
+        }
+        catch (JSException ex)
+        {
+            _statusMessage = $"Failed to save blog entry: {ex.Message}";
+            _statusIsError = true;
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task RunCommandAsync(string command, object? arg = null)
+    {
+        if (_module is null || !_editorReady)
+            return;
+
+        try
+        {
+            await _module.InvokeVoidAsync("runCommand", _editorElement, command, arg);
+        }
+        catch (JSDisconnectedException)
+        {
+            // Ignore disconnect
+        }
+    }
+
+    private Task ApplyCodeBlockLanguageAsync() =>
+        RunCommandAsync("setCodeBlockLanguage", _selectedCodeLanguage);
+
+    private Task ApplyImageAlignAsync() =>
+        RunCommandAsync("setImageAlign", _selectedImageAlign);
+
+    private async Task ApplyColumnsAsync()
+    {
+        if (string.IsNullOrEmpty(_selectedColumnAction))
+            return;
+
+        var action = _selectedColumnAction;
+        _selectedColumnAction = string.Empty;
+        await RunCommandAsync("setColumns", action);
+    }
+
+    private async Task ApplyTableActionAsync()
+    {
+        if (string.IsNullOrEmpty(_selectedTableAction))
+            return;
+
+        var action = _selectedTableAction;
+        _selectedTableAction = string.Empty;
+        await RunCommandAsync("table", action);
+    }
+
+    private void ToggleLinkBar()
+    {
+        _showImageBar = false;
+        _showLinkBar = !_showLinkBar;
+    }
+
+    private async Task ToggleImageBar()
+    {
+        _showLinkBar = false;
+        _showImageBar = !_showImageBar;
+
+        if (_showImageBar && !_mediaLoaded)
+        {
+            await LoadMediaImagesAsync();
+        }
+    }
+
+    private async Task LoadMediaImagesAsync()
+    {
+        _isLoadingMedia = true;
+        _mediaImages.Clear();
+
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            if (db is not IMediaAssetDbContext mediaDb)
+            {
+                _supportsMediaLibrary = false;
+                return;
+            }
+
+            _supportsMediaLibrary = true;
+            var allAssets = await mediaDb.MediaAssets
+                .AsNoTracking()
+                .OrderByDescending(a => a.UploadedUtc)
+                .ToListAsync();
+
+            _mediaImages.AddRange(allAssets.Where(a =>
+                a.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)));
+            _mediaLoaded = true;
+        }
+        finally
+        {
+            _isLoadingMedia = false;
+        }
+    }
+
+    private async Task SelectMediaImageAsync(MediaAsset asset)
+    {
+        var url = BuildMediaUrl(asset.Id, thumb: false);
+        var alt = GetMediaAltText(asset);
+        var href = NormalizeOptional(_imageLinkUrl);
+
+        await RunCommandAsync("image", new { src = url, alt, href });
+        _showImageBar = false;
+        _imageUrl = string.Empty;
+        _imageLinkUrl = string.Empty;
+    }
+
+    private string BuildMediaUrl(int id, bool thumb)
+    {
+        var prefix = (MediaUploadUrl ?? "/media").TrimEnd('/');
+        return thumb ? $"{prefix}/{id}?thumb=true" : $"{prefix}/{id}";
+    }
+
+    private static string GetMediaAltText(MediaAsset asset) =>
+        !string.IsNullOrWhiteSpace(asset.Description) ? asset.Description : asset.OriginalFileName;
+
+    private static string GetMediaTooltip(MediaAsset asset)
+    {
+        var parts = new List<string> { asset.OriginalFileName };
+        if (!string.IsNullOrWhiteSpace(asset.Description))
+            parts.Add(asset.Description);
+        if (!string.IsNullOrWhiteSpace(asset.Keyword))
+            parts.Add($"Keywords: {asset.Keyword}");
+        return string.Join(" — ", parts);
+    }
+
+    private async Task ApplyLinkAsync()
+    {
+        await RunCommandAsync("link", _linkUrl);
+        _showLinkBar = false;
+        _linkUrl = string.Empty;
+    }
+
+    private async Task OpenCropPanelAsync()
+    {
+        if (_module is null || !_editorReady)
+            return;
+
+        _showLinkBar = false;
+        _showImageBar = false;
+        _statusMessage = null;
+
+        try
+        {
+            var prefix = (MediaUploadUrl ?? "/media").TrimEnd('/');
+            var info = await _module.InvokeAsync<SelectedImageInfo?>("getSelectedImageInfo", _editorElement, prefix);
+            if (info is null || string.IsNullOrWhiteSpace(info.Src))
+            {
+                _statusMessage = "Select an image in the editor first to crop it.";
+                _statusIsError = true;
+                return;
+            }
+
+            if (!info.MediaId.HasValue)
+            {
+                _statusMessage = "Only uploaded media library images can be cropped.";
+                _statusIsError = true;
+                return;
+            }
+
+            _cropMediaId = info.MediaId.Value;
+            _cropImageUrl = info.Src;
+            _cropperInitialized = false;
+            _showCropPanel = true;
+            StateHasChanged();
+            await Task.Yield();
+            await _module.InvokeVoidAsync("initCropper", _cropperContainer, _cropImageUrl);
+            _cropperInitialized = true;
+        }
+        catch (JSException ex)
+        {
+            _statusMessage = $"Unable to open cropper: {ex.Message}";
+            _statusIsError = true;
+        }
+    }
+
+    private async Task ApplyCropAsync()
+    {
+        if (_module is null || !_cropperInitialized || !_cropMediaId.HasValue)
+            return;
+
+        _isCropping = true;
+        _statusMessage = null;
+
+        try
+        {
+            var token = AntiforgeryStateProvider.GetAntiforgeryToken();
+            var headerName = AntiforgeryOptions.Value.HeaderName ?? "RequestVerificationToken";
+            var prefix = (MediaUploadUrl ?? "/media").TrimEnd('/');
+            var cropUrl = $"{prefix}/{_cropMediaId.Value}/crop";
+
+            var response = await _module.InvokeAsync<CropApiResponse?>(
+                "applyCrop",
+                _editorElement,
+                _cropperContainer,
+                cropUrl,
+                prefix,
+                headerName,
+                token?.Value);
+
+            if (response is null || !response.Ok)
+            {
+                _statusMessage = response?.Error ?? "Failed to crop image.";
+                _statusIsError = true;
+                return;
+            }
+
+            _mediaLoaded = false;
+            _statusMessage = "Image cropped and saved as a new media asset.";
+            _statusIsError = false;
+            await CloseCropPanelAsync();
+        }
+        catch (JSException ex)
+        {
+            _statusMessage = $"Crop failed: {ex.Message}";
+            _statusIsError = true;
+        }
+        finally
+        {
+            _isCropping = false;
+        }
+    }
+
+    private async Task CloseCropPanelAsync()
+    {
+        if (_module is not null && _cropperInitialized)
+        {
+            try
+            {
+                await _module.InvokeVoidAsync("destroyCropper", _cropperContainer);
+            }
+            catch (JSDisconnectedException)
+            {
+                // Ignore disconnect
+            }
+        }
+
+        _cropperInitialized = false;
+        _showCropPanel = false;
+        _cropMediaId = null;
+        _cropImageUrl = string.Empty;
+    }
+
+    private async Task ApplyImageAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(_imageUrl))
+        {
+            var href = NormalizeOptional(_imageLinkUrl);
+            await RunCommandAsync("image", new { src = _imageUrl.Trim(), alt = string.Empty, href });
+        }
+
+        _showImageBar = false;
+        _imageUrl = string.Empty;
+        _imageLinkUrl = string.Empty;
+    }
+
+    private async Task HandleCancelAsync()
+    {
+        if (OnCancel.HasDelegate)
+        {
+            await OnCancel.InvokeAsync();
+        }
+    }
+
+    private bool ValidateMetadata()
+    {
+        ClearErrors();
+
+        if (!string.IsNullOrEmpty(_category) && _category.Length > 255)
+        {
+            _categoryError = "Category cannot exceed 255 characters.";
+        }
+
+        if (!string.IsNullOrEmpty(_title) && _title.Length > 500)
+        {
+            _titleError = "Title cannot exceed 500 characters.";
+        }
+
+        if (!string.IsNullOrEmpty(_tags) && _tags.Length > 255)
+        {
+            _tagsError = "Tags cannot exceed 255 characters.";
+        }
+
+        return _categoryError is null
+            && _titleError is null
+            && _tagsError is null;
+    }
+
+    private void ClearErrors()
+    {
+        _categoryError = null;
+        _titleError = null;
+        _tagsError = null;
+    }
+
+    private async Task ToggleFeaturedPickerAsync()
+    {
+        _showFeaturedPicker = !_showFeaturedPicker;
+        if (_showFeaturedPicker && !_mediaLoaded)
+        {
+            await LoadMediaImagesAsync();
+        }
+    }
+
+    private void SelectFeaturedImage(MediaAsset asset)
+    {
+        _featuredImageId = asset.Id;
+        _featuredNaturalWidth = asset.Width;
+        _featuredNaturalHeight = asset.Height;
+        _featuredImageWidth = asset.Width;
+        _featuredImageHeight = asset.Height;
+        _showFeaturedPicker = false;
+        _showFeaturedCropPanel = false;
+    }
+
+    private async Task LoadFeaturedNaturalDimensionsAsync()
+    {
+        _featuredNaturalWidth = null;
+        _featuredNaturalHeight = null;
+
+        if (!_featuredImageId.HasValue)
+            return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (db is not IMediaAssetDbContext mediaDb)
+            return;
+
+        var asset = await mediaDb.MediaAssets
+            .AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Id == _featuredImageId.Value);
+        if (asset is not null)
+        {
+            _featuredNaturalWidth = asset.Width;
+            _featuredNaturalHeight = asset.Height;
+        }
+    }
+
+    private void OnFeaturedWidthChanged()
+    {
+        if (!_featuredLockAspect || !_featuredImageWidth.HasValue || _featuredImageWidth <= 0)
+            return;
+
+        if (_featuredNaturalWidth is > 0 && _featuredNaturalHeight is > 0)
+        {
+            _featuredImageHeight = Math.Max(1, (int)Math.Round(
+                _featuredImageWidth.Value * ((double)_featuredNaturalHeight.Value / _featuredNaturalWidth.Value)));
+        }
+    }
+
+    private void OnFeaturedHeightChanged()
+    {
+        if (!_featuredLockAspect || !_featuredImageHeight.HasValue || _featuredImageHeight <= 0)
+            return;
+
+        if (_featuredNaturalWidth is > 0 && _featuredNaturalHeight is > 0)
+        {
+            _featuredImageWidth = Math.Max(1, (int)Math.Round(
+                _featuredImageHeight.Value * ((double)_featuredNaturalWidth.Value / _featuredNaturalHeight.Value)));
+        }
+    }
+
+    private void ResetFeaturedSize()
+    {
+        _featuredImageWidth = _featuredNaturalWidth;
+        _featuredImageHeight = _featuredNaturalHeight;
+    }
+
+    private async Task ClearFeaturedImageAsync()
+    {
+        await CloseFeaturedCropPanelAsync();
+        _featuredImageId = null;
+        _featuredImageWidth = null;
+        _featuredImageHeight = null;
+        _featuredNaturalWidth = null;
+        _featuredNaturalHeight = null;
+    }
+
+    private string GetFeaturedImagePreviewStyle()
+    {
+        if (_featuredImageWidth is > 0 && _featuredImageHeight is > 0)
+        {
+            return $"max-width: 240px; max-height: 180px; width: {_featuredImageWidth}px; height: {_featuredImageHeight}px; object-fit: contain;";
+        }
+
+        if (_featuredImageWidth is > 0)
+        {
+            return $"max-width: 240px; max-height: 180px; width: {_featuredImageWidth}px; height: auto;";
+        }
+
+        return "max-width: 240px; max-height: 180px; width: auto; height: auto;";
+    }
+
+    private async Task OpenFeaturedCropPanelAsync()
+    {
+        if (_module is null || !_featuredImageId.HasValue)
+            return;
+
+        _showFeaturedPicker = false;
+        _featuredCropperInitialized = false;
+        _showFeaturedCropPanel = true;
+        await Task.Yield();
+
+        try
+        {
+            var url = BuildMediaUrl(_featuredImageId.Value, thumb: false);
+            await _module.InvokeVoidAsync("initCropper", _featuredCropperContainer, url);
+            _featuredCropperInitialized = true;
+        }
+        catch (JSException ex)
+        {
+            _statusMessage = $"Unable to open cropper: {ex.Message}";
+            _statusIsError = true;
+            _showFeaturedCropPanel = false;
+        }
+    }
+
+    private async Task ApplyFeaturedCropAsync()
+    {
+        if (_module is null || !_featuredCropperInitialized || !_featuredImageId.HasValue)
+            return;
+
+        _isCroppingFeatured = true;
+        _statusMessage = null;
+
+        try
+        {
+            var token = AntiforgeryStateProvider.GetAntiforgeryToken();
+            var headerName = AntiforgeryOptions.Value.HeaderName ?? "RequestVerificationToken";
+            var prefix = (MediaUploadUrl ?? "/media").TrimEnd('/');
+            var cropUrl = $"{prefix}/{_featuredImageId.Value}/crop";
+
+            var response = await _module.InvokeAsync<FeaturedCropApiResponse?>(
+                "cropFeaturedImage",
+                _featuredCropperContainer,
+                cropUrl,
+                headerName,
+                token?.Value);
+
+            if (response is null || !response.Ok)
+            {
+                _statusMessage = response?.Error ?? "Failed to crop featured image.";
+                _statusIsError = true;
+                return;
+            }
+
+            _featuredImageId = response.Id;
+            _featuredNaturalWidth = response.Width;
+            _featuredNaturalHeight = response.Height;
+            _featuredImageWidth = response.Width;
+            _featuredImageHeight = response.Height;
+            _mediaLoaded = false;
+
+            _statusMessage = "Featured image cropped and saved as a new media asset.";
+            _statusIsError = false;
+            await CloseFeaturedCropPanelAsync();
+        }
+        catch (JSException ex)
+        {
+            _statusMessage = $"Crop failed: {ex.Message}";
+            _statusIsError = true;
+        }
+        finally
+        {
+            _isCroppingFeatured = false;
+        }
+    }
+
+    private async Task CloseFeaturedCropPanelAsync()
+    {
+        if (_module is not null && _featuredCropperInitialized)
+        {
+            try
+            {
+                await _module.InvokeVoidAsync("destroyCropper", _featuredCropperContainer);
+            }
+            catch (JSDisconnectedException)
+            {
+                // Ignore disconnect
+            }
+        }
+
+        _featuredCropperInitialized = false;
+        _showFeaturedCropPanel = false;
+    }
+
+    private void ResetFields()
+    {
+        _createdUtc = default;
+        _lastEditedUtc = null;
+        _category = null;
+        _title = null;
+        _tags = null;
+        _featuredImageId = null;
+        _featuredImageWidth = null;
+        _featuredImageHeight = null;
+        _featuredNaturalWidth = null;
+        _featuredNaturalHeight = null;
+        _showFeaturedPicker = false;
+        _showFeaturedCropPanel = false;
+    }
+
+    private static string? NormalizeOptional(string? value)
+    {
+        var trimmed = value?.Trim();
+        return string.IsNullOrEmpty(trimmed) ? null : trimmed;
+    }
+
+    private static string GetJsModulePath()
+    {
+        var assembly = typeof(BlogEditor<TDbContext, TUserKey>).Assembly;
+        var packageId = assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(a => a.Key == "PackageId")?.Value;
+
+        var baseName = !string.IsNullOrWhiteSpace(packageId)
+            ? packageId
+            : assembly.GetName().Name;
+
+        return $"./_content/{baseName}/Components/BlogEditor.razor.js";
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        GC.SuppressFinalize(this);
+
+        if (_module is not null)
+        {
+            try
+            {
+                if (_editorReady)
+                {
+                    await _module.InvokeVoidAsync("destroyEditor", _editorElement);
+                }
+
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // Circuit already disconnected
+            }
+        }
+    }
+}
