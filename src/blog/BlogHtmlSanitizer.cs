@@ -34,7 +34,8 @@ public static class BlogHtmlSanitizer
             "strong", "b", "em", "i", "u", "s", "del",
             "blockquote", "pre", "code",
             "ul", "ol", "li",
-            "a", "img", "div",
+            "a", "img", "div", "span",
+            "audio", "source", "iframe",
             "table", "thead", "tbody", "tfoot", "tr", "th", "td", "colgroup", "col"
         })
         {
@@ -42,7 +43,7 @@ public static class BlogHtmlSanitizer
         }
 
         sanitizer.AllowedAttributes.Clear();
-        foreach (var attr in new[] { "href", "target", "rel", "src", "alt", "title", "class", "width", "height", "colspan", "rowspan" })
+        foreach (var attr in new[] { "href", "target", "rel", "src", "alt", "title", "class", "width", "height", "colspan", "rowspan", "controls", "preload", "type", "loading" })
         {
             sanitizer.AllowedAttributes.Add(attr);
         }
@@ -60,6 +61,15 @@ public static class BlogHtmlSanitizer
                 string.Equals(anchor.Target, "_blank", StringComparison.OrdinalIgnoreCase))
             {
                 anchor.SetAttribute("rel", "noopener noreferrer");
+            }
+            else if (e.Node is IHtmlInlineFrameElement iframe)
+            {
+                // Allow only same-origin relative media embeds (e.g. /media/42)
+                var src = iframe.Source;
+                if (string.IsNullOrWhiteSpace(src) || !src.StartsWith("/", StringComparison.Ordinal) || src.StartsWith("//", StringComparison.Ordinal))
+                {
+                    iframe.Remove();
+                }
             }
         };
 

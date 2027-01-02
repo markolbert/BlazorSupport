@@ -65,30 +65,47 @@ else
                 <div class="card-body">
                     <div class="row g-3 align-items-start">
                         <div class="col-12 col-sm-3 col-md-2 text-center">
-                            @if (item.Asset.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                            @if (item.Asset.Category == MediaCategory.Image)
                             {
                                 <img src="@EndpointUrl/@item.Asset.Id?thumb=true"
                                      class="img-fluid rounded border"
                                      alt="@item.Asset.OriginalFileName"
                                      style="max-height: 120px; width: 100%; object-fit: cover;" />
                             }
-                            else if (item.Asset.ContentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase))
+                            else if (item.Asset.Category == MediaCategory.Video)
                             {
                                 <video class="rounded border w-100" controls preload="metadata" style="max-height: 120px; object-fit: cover;">
                                     <source src="@EndpointUrl/@item.Asset.Id" type="@item.Asset.ContentType" />
                                 </video>
                             }
+                            else if (item.Asset.Category == MediaCategory.Audio)
+                            {
+                                <div class="border rounded d-flex flex-column align-items-center justify-content-center bg-body-tertiary p-2"
+                                     style="min-height: 100px;">
+                                    <span class="small fw-semibold mb-1">Audio</span>
+                                    <audio controls preload="metadata" class="w-100">
+                                        <source src="@EndpointUrl/@item.Asset.Id" type="@item.Asset.ContentType" />
+                                    </audio>
+                                </div>
+                            }
                             else
                             {
-                                <div class="border rounded d-flex align-items-center justify-content-center bg-light text-muted small"
+                                <div class="border rounded d-flex flex-column align-items-center justify-content-center bg-body-tertiary text-muted small p-2"
                                      style="height: 100px;">
-                                    @item.Asset.ContentType
+                                    <span class="fw-semibold mb-1">@item.Asset.Category</span>
+                                    <a href="@EndpointUrl/@item.Asset.Id"
+                                       target="_blank"
+                                       rel="noopener noreferrer"
+                                       class="btn btn-sm btn-outline-primary">
+                                        Open
+                                    </a>
                                 </div>
                             }
                             <div class="small text-muted text-truncate mt-1" title="@item.Asset.OriginalFileName">
                                 @item.Asset.OriginalFileName
                             </div>
                             <div class="text-muted" style="font-size: 0.75rem;">
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis me-1">@item.Asset.Category</span>
                                 @(item.Asset.SizeBytes / 1024) KB
                                 @if (item.Asset.Width.HasValue && item.Asset.Height.HasValue)
                                 {
@@ -175,6 +192,9 @@ else
     [Parameter]
     public string EditUrl { get; set; } = "/media/edit";
 
+    [Parameter]
+    public bool ImagesOnly { get; set; }
+
     private sealed class EditableMediaItem
     {
         public required MediaAsset Asset { get; init; }
@@ -226,6 +246,10 @@ else
             await using var db = await DbFactory.CreateDbContextAsync();
 
             var query = db.MediaAssets.AsNoTracking();
+            if (ImagesOnly)
+            {
+                query = query.Where(a => a.Category == MediaCategory.Image);
+            }
             if (_filterIds.Count > 0)
             {
                 query = query.Where(a => _filterIds.Contains(a.Id));

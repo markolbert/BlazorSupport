@@ -9,6 +9,7 @@ public class MediaAsset
     public string OriginalFileName { get; set; } = string.Empty; // Display only (Razor HTML-encodes it)
     public string StoredFileName { get; set; } = string.Empty;   // e.g., "{Guid:N}.webp"
     public string ContentType { get; set; } = string.Empty;      // e.g., "image/webp", "video/mp4"
+    public MediaCategory Category { get; set; } = MediaCategory.Other;
     public long SizeBytes { get; set; }
 
     [Required, MaxLength(255)]

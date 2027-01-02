@@ -140,6 +140,7 @@ public static class MediaUploadProcessor
                 OriginalFileName = originalFileName,
                 StoredFileName = storedName,
                 ContentType = contentType,
+                Category = MediaCategoryClassifier.Classify(contentType, originalFileName),
                 SizeBytes = savedSizeBytes,
                 ThumbnailFileName = thumbName,
                 ThumbnailSizeBytes = thumbSizeBytes,
@@ -196,7 +197,8 @@ public static class MediaUploadProcessor
             return new MediaUploadResult(false, "Source media asset not found.");
         }
 
-        if (!source.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+        if (source.Category != MediaCategory.Image
+            || !source.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
         {
             return new MediaUploadResult(false, "Only image assets can be cropped.");
         }
@@ -274,6 +276,7 @@ public static class MediaUploadProcessor
                 OriginalFileName = $"{nameWithoutExt}_cropped.webp",
                 StoredFileName = storedName,
                 ContentType = "image/webp",
+                Category = MediaCategory.Image,
                 SizeBytes = savedSizeBytes,
                 Keyword = source.Keyword,
                 Description = source.Description,

@@ -347,6 +347,8 @@
                         <button type="button" class="btn btn-outline-secondary" title="Insert/Edit link" @onclick="@ToggleLinkBar">Link</button>
                         <button type="button" class="btn btn-outline-secondary" title="Insert image URL" @onclick="@ToggleImageBar">Image</button>
                         <button type="button" class="btn btn-outline-secondary" title="Crop selected image" @onclick="@OpenCropPanelAsync">Crop</button>
+                        <button type="button" class="btn btn-outline-secondary" title="Embed audio player" @onclick="@ToggleAudioBarAsync">Audio</button>
+                        <button type="button" class="btn btn-outline-secondary" title="Embed PDF, text preview, or document card" @onclick="@ToggleDocBarAsync">Doc</button>
                     </div>
 
                     <select class="form-select form-select-sm w-auto"
@@ -506,6 +508,172 @@
                     </div>
                 }
 
+                @if (_showAudioBar)
+                {
+                    <div class="card card-body bg-body-tertiary p-2 mt-2">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="small fw-semibold">Embed Audio</span>
+                            <button type="button"
+                                    class="btn-close"
+                                    aria-label="Close"
+                                    @onclick="@(() => _showAudioBar = false)"></button>
+                        </div>
+
+                        @if (!_supportsMediaLibrary)
+                        {
+                            <div class="small text-muted">No media library is configured for this database context.</div>
+                        }
+                        else
+                        {
+                            <div class="input-group input-group-sm mb-2">
+                                <input type="text"
+                                       class="form-control"
+                                       placeholder="Search audio by keywords, description, or filename..."
+                                       @bind="_audioSearchTerm"
+                                       @bind:event="oninput" />
+                                @if (!string.IsNullOrEmpty(_audioSearchTerm))
+                                {
+                                    <button type="button"
+                                            class="btn btn-outline-secondary"
+                                            @onclick="@(() => _audioSearchTerm = string.Empty)">
+                                        Clear
+                                    </button>
+                                }
+                            </div>
+
+                            @if (_isLoadingAudio)
+                            {
+                                <div class="small text-muted py-2">Loading audio files...</div>
+                            }
+                            else if (_mediaAudios.Count == 0)
+                            {
+                                <div class="small text-muted py-2">No uploaded audio files found.</div>
+                            }
+                            else if (FilteredMediaAudios.Count == 0)
+                            {
+                                <div class="small text-muted py-2">No audio files match "@_audioSearchTerm".</div>
+                            }
+                            else
+                            {
+                                <div class="list-group list-group-flush overflow-auto" style="max-height: 240px;">
+                                    @foreach (var asset in FilteredMediaAudios)
+                                    {
+                                        <div class="list-group-item d-flex justify-content-between align-items-center gap-2 px-2 py-2 bg-body" @key="asset.Id">
+                                            <div class="flex-grow-1 min-w-0">
+                                                <div class="small fw-semibold text-truncate">@asset.OriginalFileName</div>
+                                                <div class="text-muted text-truncate" style="font-size: 0.72rem;">
+                                                    @(asset.SizeBytes / 1024) KB
+                                                    @if (!string.IsNullOrWhiteSpace(asset.Description))
+                                                    {
+                                                        <text> · @asset.Description</text>
+                                                    }
+                                                </div>
+                                            </div>
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-primary flex-shrink-0"
+                                                    @onclick="@(() => InsertAudioAsync(asset))">
+                                                Embed
+                                            </button>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        }
+                    </div>
+                }
+
+                @if (_showDocBar)
+                {
+                    <div class="card card-body bg-body-tertiary p-2 mt-2">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="small fw-semibold">Embed Document (PDF viewer, text preview, or download card)</span>
+                            <button type="button"
+                                    class="btn-close"
+                                    aria-label="Close"
+                                    @onclick="@(() => _showDocBar = false)"></button>
+                        </div>
+
+                        @if (!_supportsMediaLibrary)
+                        {
+                            <div class="small text-muted">No media library is configured for this database context.</div>
+                        }
+                        else
+                        {
+                            <div class="input-group input-group-sm mb-2">
+                                <input type="text"
+                                       class="form-control"
+                                       placeholder="Search documents by keywords, description, or filename..."
+                                       @bind="_docSearchTerm"
+                                       @bind:event="oninput" />
+                                @if (!string.IsNullOrEmpty(_docSearchTerm))
+                                {
+                                    <button type="button"
+                                            class="btn btn-outline-secondary"
+                                            @onclick="@(() => _docSearchTerm = string.Empty)">
+                                        Clear
+                                    </button>
+                                }
+                            </div>
+
+                            @if (_isLoadingDocs)
+                            {
+                                <div class="small text-muted py-2">Loading documents...</div>
+                            }
+                            else if (_mediaDocs.Count == 0)
+                            {
+                                <div class="small text-muted py-2">No uploaded documents found.</div>
+                            }
+                            else if (FilteredMediaDocs.Count == 0)
+                            {
+                                <div class="small text-muted py-2">No documents match "@_docSearchTerm".</div>
+                            }
+                            else
+                            {
+                                <div class="list-group list-group-flush overflow-auto" style="max-height: 240px;">
+                                    @foreach (var asset in FilteredMediaDocs)
+                                    {
+                                        <div class="list-group-item d-flex justify-content-between align-items-center gap-2 px-2 py-2 bg-body" @key="asset.Id">
+                                            <div class="flex-grow-1 min-w-0">
+                                                <div class="small fw-semibold text-truncate">@asset.OriginalFileName</div>
+                                                <div class="text-muted text-truncate" style="font-size: 0.72rem;">
+                                                    @(asset.SizeBytes / 1024) KB
+                                                    @if (!string.IsNullOrWhiteSpace(asset.Description))
+                                                    {
+                                                        <text> · @asset.Description</text>
+                                                    }
+                                                </div>
+                                            </div>
+                                            <div class="d-flex gap-1 flex-shrink-0">
+                                                @if (IsPdfAsset(asset))
+                                                {
+                                                    <button type="button"
+                                                            class="btn btn-sm btn-outline-primary"
+                                                            @onclick="@(() => InsertPdfAsync(asset))">
+                                                        Embed PDF
+                                                    </button>
+                                                }
+                                                else if (IsTextPreviewableAsset(asset))
+                                                {
+                                                    <button type="button"
+                                                            class="btn btn-sm btn-outline-primary"
+                                                            @onclick="@(() => InsertTextPreviewAsync(asset))">
+                                                        Preview
+                                                    </button>
+                                                }
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-secondary"
+                                                        @onclick="@(() => InsertDocumentCardAsync(asset))">
+                                                    Card
+                                                </button>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        }
+                    </div>
+                }
+
                 @if (_showCropPanel)
                 {
                     <div class="card card-body bg-body-tertiary p-2 mt-2">
@@ -624,6 +792,35 @@
     private string _selectedImageAlign = "none";
     private string _selectedColumnAction = string.Empty;
     private string _selectedTableAction = string.Empty;
+
+    private bool _showAudioBar;
+    private bool _isLoadingAudio;
+    private bool _audioLoaded;
+    private string _audioSearchTerm = string.Empty;
+    private readonly List<MediaAsset> _mediaAudios = [];
+
+    private bool _showDocBar;
+    private bool _isLoadingDocs;
+    private bool _docsLoaded;
+    private string _docSearchTerm = string.Empty;
+    private readonly List<MediaAsset> _mediaDocs = [];
+
+    private List<MediaAsset> FilteredMediaAudios => FilterMedia(_mediaAudios, _audioSearchTerm);
+    private List<MediaAsset> FilteredMediaDocs => FilterMedia(_mediaDocs, _docSearchTerm);
+
+    private static List<MediaAsset> FilterMedia(List<MediaAsset> source, string search)
+    {
+        if (string.IsNullOrWhiteSpace(search))
+            return source;
+
+        var term = search.Trim();
+        return source
+            .Where(a =>
+                a.Keyword.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || a.Description.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || a.OriginalFileName.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
 
     private bool _showCropPanel;
     private bool _cropperInitialized;
@@ -964,13 +1161,13 @@
             }
 
             _supportsMediaLibrary = true;
-            var allAssets = await mediaDb.MediaAssets
+            var imageAssets = await mediaDb.MediaAssets
                 .AsNoTracking()
+                .Where(a => a.Category == MediaCategory.Image)
                 .OrderByDescending(a => a.UploadedUtc)
                 .ToListAsync();
 
-            _mediaImages.AddRange(allAssets.Where(a =>
-                a.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)));
+            _mediaImages.AddRange(imageAssets);
             _mediaLoaded = true;
         }
         finally
@@ -1015,6 +1212,142 @@
         await RunCommandAsync("link", _linkUrl);
         _showLinkBar = false;
         _linkUrl = string.Empty;
+    }
+
+    private async Task ToggleAudioBarAsync()
+    {
+        _showLinkBar = false;
+        _showImageBar = false;
+        _showDocBar = false;
+        _showCropPanel = false;
+        _showAudioBar = !_showAudioBar;
+
+        if (_showAudioBar && !_audioLoaded)
+        {
+            await LoadMediaCategoryAsync(MediaCategory.Audio, _mediaAudios, loading => _isLoadingAudio = loading);
+            _audioLoaded = true;
+        }
+    }
+
+    private async Task ToggleDocBarAsync()
+    {
+        _showLinkBar = false;
+        _showImageBar = false;
+        _showAudioBar = false;
+        _showCropPanel = false;
+        _showDocBar = !_showDocBar;
+
+        if (_showDocBar && !_docsLoaded)
+        {
+            await LoadMediaCategoryAsync(MediaCategory.Document, _mediaDocs, loading => _isLoadingDocs = loading);
+            _docsLoaded = true;
+        }
+    }
+
+    private async Task LoadMediaCategoryAsync(MediaCategory category, List<MediaAsset> target, Action<bool> setLoading)
+    {
+        setLoading(true);
+        target.Clear();
+
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            if (db is not IMediaAssetDbContext mediaDb)
+            {
+                _supportsMediaLibrary = false;
+                return;
+            }
+
+            _supportsMediaLibrary = true;
+            var assets = await mediaDb.MediaAssets
+                .AsNoTracking()
+                .Where(a => a.Category == category)
+                .OrderByDescending(a => a.UploadedUtc)
+                .ToListAsync();
+
+            target.AddRange(assets);
+        }
+        finally
+        {
+            setLoading(false);
+        }
+    }
+
+    private async Task InsertAudioAsync(MediaAsset asset)
+    {
+        var url = BuildMediaUrl(asset.Id, thumb: false);
+        var title = !string.IsNullOrWhiteSpace(asset.Description) ? asset.Description : asset.OriginalFileName;
+        await RunCommandAsync("insertAudio", new { src = url, title, contentType = asset.ContentType });
+        _showAudioBar = false;
+    }
+
+    private async Task InsertPdfAsync(MediaAsset asset)
+    {
+        var url = BuildMediaUrl(asset.Id, thumb: false);
+        var title = !string.IsNullOrWhiteSpace(asset.Description) ? asset.Description : asset.OriginalFileName;
+        await RunCommandAsync("insertPdf", new { src = url, title });
+        _showDocBar = false;
+    }
+
+    private async Task InsertDocumentCardAsync(MediaAsset asset)
+    {
+        var url = BuildMediaUrl(asset.Id, thumb: false);
+        var title = asset.OriginalFileName;
+        var meta = BuildDocumentMeta(asset);
+        await RunCommandAsync("insertDocument", new { src = url, title, meta });
+        _showDocBar = false;
+    }
+
+    private async Task InsertTextPreviewAsync(MediaAsset asset)
+    {
+        if (_module is null || !_editorReady)
+            return;
+
+        var url = BuildMediaUrl(asset.Id, thumb: false);
+        var title = asset.OriginalFileName;
+        var meta = BuildDocumentMeta(asset);
+        var language = GetTextLanguage(asset);
+
+        try
+        {
+            await _module.InvokeVoidAsync("fetchAndInsertTextPreview", _editorElement, url, title, meta, language);
+            _showDocBar = false;
+        }
+        catch (JSException ex)
+        {
+            _statusMessage = $"Unable to insert text preview: {ex.Message}";
+            _statusIsError = true;
+        }
+    }
+
+    private static string BuildDocumentMeta(MediaAsset asset)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(asset.Description))
+            parts.Add(asset.Description);
+        parts.Add($"{asset.SizeBytes / 1024} KB");
+        return string.Join(" · ", parts);
+    }
+
+    private static bool IsPdfAsset(MediaAsset asset) =>
+        string.Equals(asset.ContentType, "application/pdf", StringComparison.OrdinalIgnoreCase)
+        || asset.OriginalFileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsTextPreviewableAsset(MediaAsset asset) =>
+        string.Equals(asset.ContentType, "text/plain", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(asset.ContentType, "text/markdown", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(asset.ContentType, "text/csv", StringComparison.OrdinalIgnoreCase)
+        || asset.OriginalFileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
+        || asset.OriginalFileName.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
+        || asset.OriginalFileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase);
+
+    private static string? GetTextLanguage(MediaAsset asset)
+    {
+        if (asset.OriginalFileName.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(asset.ContentType, "text/markdown", StringComparison.OrdinalIgnoreCase))
+            return "markdown";
+
+        return null;
     }
 
     private async Task OpenCropPanelAsync()

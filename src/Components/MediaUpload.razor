@@ -243,23 +243,47 @@ else
         {
             <div class="col-md-4 col-lg-3" @key="asset.Id">
                 <div class="card h-100">
-                    @if (asset.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                    @if (asset.Category == MediaCategory.Image)
                     {
                         <img src="@EndpointUrl/@asset.Id?thumb=true"
                              class="card-img-top"
                              alt="@asset.OriginalFileName"
                              style="height: 160px; object-fit: cover;" />
                     }
-                    else if (asset.ContentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase))
+                    else if (asset.Category == MediaCategory.Video)
                     {
                         <video class="card-img-top" controls preload="metadata" style="height: 160px; object-fit: cover;">
                             <source src="@EndpointUrl/@asset.Id" type="@asset.ContentType" />
                         </video>
                     }
+                    else if (asset.Category == MediaCategory.Audio)
+                    {
+                        <div class="d-flex flex-column align-items-center justify-content-center bg-body-tertiary px-2"
+                             style="height: 160px;">
+                            <div class="small fw-semibold mb-2">Audio</div>
+                            <audio controls preload="metadata" class="w-100">
+                                <source src="@EndpointUrl/@asset.Id" type="@asset.ContentType" />
+                            </audio>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="d-flex flex-column align-items-center justify-content-center bg-body-tertiary px-2 text-center"
+                             style="height: 160px;">
+                            <div class="fw-semibold small mb-1">@asset.Category</div>
+                            <a href="@EndpointUrl/@asset.Id"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               class="btn btn-sm btn-outline-primary">
+                                Open
+                            </a>
+                        </div>
+                    }
                     <div class="card-body p-2">
                         <div class="small text-truncate" title="@asset.OriginalFileName">@asset.OriginalFileName</div>
-                        <div class="text-muted" style="font-size: 0.75rem;">
-                            @(asset.SizeBytes / 1024) KB
+                        <div class="d-flex justify-content-between align-items-center text-muted" style="font-size: 0.75rem;">
+                            <span>@(asset.SizeBytes / 1024) KB</span>
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis">@asset.Category</span>
                         </div>
                     </div>
                 </div>

@@ -63,6 +63,146 @@ const Columns = Node.create({
     }
 });
 
+const AudioEmbed = Node.create({
+    name: 'audioEmbed',
+    group: 'block',
+    atom: true,
+    selectable: true,
+    draggable: true,
+    addAttributes() {
+        return {
+            src: { default: '' },
+            title: { default: 'Audio' },
+            contentType: { default: '' }
+        };
+    },
+    parseHTML() {
+        return [
+            {
+                tag: 'div.blog-audio-embed',
+                getAttrs: (el) => {
+                    const audio = el.querySelector('audio');
+                    const source = audio?.querySelector('source');
+                    const label = el.querySelector('.blog-embed-label');
+                    return {
+                        src: audio?.getAttribute('src') || source?.getAttribute('src') || '',
+                        title: label?.textContent?.trim() || audio?.getAttribute('title') || 'Audio',
+                        contentType: source?.getAttribute('type') || ''
+                    };
+                }
+            }
+        ];
+    },
+    renderHTML({ HTMLAttributes }) {
+        const src = HTMLAttributes.src || '';
+        const title = HTMLAttributes.title || 'Audio';
+        const audioAttrs = { controls: 'controls', preload: 'metadata', src, title };
+        const audioChildren = [
+            ['a', { href: src, target: '_blank', rel: 'noopener noreferrer' }, `Download ${title}`]
+        ];
+        if (HTMLAttributes.contentType) {
+            audioChildren.unshift(['source', { src, type: HTMLAttributes.contentType }]);
+        }
+        return [
+            'div',
+            { class: 'blog-audio-embed' },
+            ['div', { class: 'blog-embed-label' }, title],
+            ['audio', audioAttrs, ...audioChildren]
+        ];
+    }
+});
+
+const PdfEmbed = Node.create({
+    name: 'pdfEmbed',
+    group: 'block',
+    atom: true,
+    selectable: true,
+    draggable: true,
+    addAttributes() {
+        return {
+            src: { default: '' },
+            title: { default: 'PDF Document' }
+        };
+    },
+    parseHTML() {
+        return [
+            {
+                tag: 'div.blog-pdf-embed',
+                getAttrs: (el) => {
+                    const iframe = el.querySelector('iframe');
+                    const label = el.querySelector('.blog-embed-label');
+                    return {
+                        src: iframe?.getAttribute('src') || '',
+                        title: label?.textContent?.trim() || iframe?.getAttribute('title') || 'PDF Document'
+                    };
+                }
+            }
+        ];
+    },
+    renderHTML({ HTMLAttributes }) {
+        const src = HTMLAttributes.src || '';
+        const title = HTMLAttributes.title || 'PDF Document';
+        return [
+            'div',
+            { class: 'blog-pdf-embed' },
+            [
+                'div',
+                { class: 'blog-embed-header' },
+                ['span', { class: 'blog-embed-label' }, title],
+                ['a', { href: src, target: '_blank', rel: 'noopener noreferrer', class: 'blog-doc-link' }, 'Open / Download PDF']
+            ],
+            ['iframe', { src, title, loading: 'lazy' }]
+        ];
+    }
+});
+
+const DocumentCard = Node.create({
+    name: 'documentCard',
+    group: 'block',
+    atom: true,
+    selectable: true,
+    draggable: true,
+    addAttributes() {
+        return {
+            src: { default: '' },
+            title: { default: 'Document' },
+            meta: { default: '' }
+        };
+    },
+    parseHTML() {
+        return [
+            {
+                tag: 'div.blog-doc-card',
+                getAttrs: (el) => {
+                    const link = el.querySelector('a.blog-doc-link');
+                    const titleEl = el.querySelector('.blog-doc-title');
+                    const metaEl = el.querySelector('.blog-doc-meta');
+                    return {
+                        src: link?.getAttribute('href') || '',
+                        title: titleEl?.textContent?.trim() || 'Document',
+                        meta: metaEl?.textContent?.trim() || ''
+                    };
+                }
+            }
+        ];
+    },
+    renderHTML({ HTMLAttributes }) {
+        const src = HTMLAttributes.src || '';
+        const title = HTMLAttributes.title || 'Document';
+        const meta = HTMLAttributes.meta || '';
+        const infoChildren = [['div', { class: 'blog-doc-title' }, title]];
+        if (meta) {
+            infoChildren.push(['div', { class: 'blog-doc-meta' }, meta]);
+        }
+        return [
+            'div',
+            { class: 'blog-doc-card' },
+            ['div', { class: 'blog-doc-info' }, ...infoChildren],
+            ['a', { href: src, target: '_blank', rel: 'noopener noreferrer', class: 'blog-doc-link' }, 'Open / Download']
+        ];
+    }
+});
+
 const editors = new WeakMap();
 
 const alignToClass = {
@@ -413,7 +553,10 @@ export function createEditor(element, options = {}) {
             }),
             TableRow,
             TableHeader,
-            TableCell
+            TableCell,
+            AudioEmbed,
+            PdfEmbed,
+            DocumentCard
         ],
         content: initialHtml || '',
         editorProps: {
@@ -568,6 +711,74 @@ export function runCommand(element, command, arg = null) {
             ]).run();
             break;
         }
+        case 'insertAudio': {
+            if (arg && arg.src) {
+                chain.insertContent([
+                    {
+                        type: 'audioEmbed',
+                        attrs: {
+                            src: String(arg.src),
+                            title: String(arg.title || 'Audio'),
+                            contentType: String(arg.contentType || '')
+                        }
+                    },
+                    { type: 'paragraph' }
+                ]).run();
+            }
+            break;
+        }
+        case 'insertPdf': {
+            if (arg && arg.src) {
+                chain.insertContent([
+                    {
+                        type: 'pdfEmbed',
+                        attrs: {
+                            src: String(arg.src),
+                            title: String(arg.title || 'PDF Document')
+                        }
+                    },
+                    { type: 'paragraph' }
+                ]).run();
+            }
+            break;
+        }
+        case 'insertDocument': {
+            if (arg && arg.src) {
+                chain.insertContent([
+                    {
+                        type: 'documentCard',
+                        attrs: {
+                            src: String(arg.src),
+                            title: String(arg.title || 'Document'),
+                            meta: String(arg.meta || '')
+                        }
+                    },
+                    { type: 'paragraph' }
+                ]).run();
+            }
+            break;
+        }
+        case 'insertTextPreview': {
+            if (arg && arg.src) {
+                chain.insertContent([
+                    {
+                        type: 'documentCard',
+                        attrs: {
+                            src: String(arg.src),
+                            title: String(arg.title || 'Text Document'),
+                            meta: String(arg.meta || '')
+                        }
+                    },
+                    {
+                        type: 'codeBlock',
+                        attrs: { language: arg.language || null },
+                        content: arg.text ? [{ type: 'text', text: String(arg.text) }] : []
+                    },
+                    { type: 'paragraph' }
+                ]).run();
+            }
+            break;
+        }
         case 'table': {
             switch (arg) {
                 case 'insert':
@@ -716,6 +927,27 @@ export async function saveEntryViaHttp(element, url, method, metadata, antiforge
         imageWidth: entry.imageWidth ?? null,
         imageHeight: entry.imageHeight ?? null
     };
+}
+
+export async function fetchAndInsertTextPreview(element, src, title, meta, language) {
+    const editor = editors.get(element);
+    if (!editor || !src) {
+        return { ok: false, error: 'Editor is not initialized.' };
+    }
+
+    const response = await fetch(src, { method: 'GET' });
+    if (!response.ok) {
+        return { ok: false, error: `Failed to fetch text file (${response.status}).` };
+    }
+
+    let text = await response.text();
+    const maxChars = 65536;
+    if (text.length > maxChars) {
+        text = text.slice(0, maxChars) + '\n… [truncated]';
+    }
+
+    runCommand(element, 'insertTextPreview', { src, title, meta, language, text });
+    return { ok: true };
 }
 
 export function destroyEditor(element) {
