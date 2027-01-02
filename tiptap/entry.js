@@ -63,6 +63,44 @@ const Columns = Node.create({
     }
 });
 
+const MapEmbed = Node.create({
+    name: 'mapEmbed',
+    group: 'block',
+    atom: true,
+    selectable: true,
+    draggable: true,
+    addAttributes() {
+        return {
+            mapId: { default: '' },
+            title: { default: 'Map' }
+        };
+    },
+    parseHTML() {
+        return [
+            {
+                tag: 'div.blog-map-embed[data-map-id]',
+                getAttrs: (el) => ({
+                    mapId: el.getAttribute('data-map-id') || '',
+                    title: el.getAttribute('data-map-title') || el.textContent?.trim() || 'Map'
+                })
+            }
+        ];
+    },
+    renderHTML({ HTMLAttributes }) {
+        const mapId = String(HTMLAttributes.mapId || '');
+        const title = String(HTMLAttributes.title || 'Map');
+        return [
+            'div',
+            {
+                class: 'blog-map-embed',
+                'data-map-id': mapId,
+                'data-map-title': title
+            },
+            `🗺 Map: ${title}`
+        ];
+    }
+});
+
 const AudioEmbed = Node.create({
     name: 'audioEmbed',
     group: 'block',
@@ -556,7 +594,8 @@ export function createEditor(element, options = {}) {
             TableCell,
             AudioEmbed,
             PdfEmbed,
-            DocumentCard
+            DocumentCard,
+            MapEmbed
         ],
         content: initialHtml || '',
         editorProps: {
@@ -742,6 +781,21 @@ export function runCommand(element, command, arg = null) {
             }
             break;
         }
+        case 'insertMap': {
+            if (arg && arg.mapId) {
+                chain.insertContent([
+                    {
+                        type: 'mapEmbed',
+                        attrs: {
+                            mapId: String(arg.mapId),
+                            title: String(arg.title || 'Map')
+                        }
+                    },
+                    { type: 'paragraph' }
+                ]).run();
+            }
+            break;
+        }
         case 'insertDocument': {
             if (arg && arg.src) {
                 chain.insertContent([
@@ -800,6 +854,33 @@ export function runCommand(element, command, arg = null) {
         case 'horizontalRule': chain.setHorizontalRule().run(); break;
         case 'undo': chain.undo().run(); break;
         case 'redo': chain.redo().run(); break;
+        case 'insertLinkWithText': {
+            if (arg && arg.href) {
+                const href = String(arg.href).trim();
+                const text = String(arg.text || href);
+                chain.insertContent([
+                    {
+                        type: 'text',
+                        text,
+                        marks: [
+                            {
+                                type: 'link',
+                                attrs: {
+                                    href,
+                                    target: '_blank',
+                                    rel: 'noopener noreferrer'
+                                }
+                            }
+                        ]
+                    },
+                    {
+                        type: 'text',
+                        text: ' '
+                    }
+                ]).run();
+            }
+            break;
+        }
         case 'link': {
             const url = (arg || '').trim();
             if (editor.isActive('image')) {

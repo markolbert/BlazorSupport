@@ -1,0 +1,28 @@
+.map-manager-editor-canvas {
+    width: 100%;
+    height: 420px;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: 0.375rem;
+    z-index: 1;
+}
+
+.map-manager-search-results {
+    max-height: 220px;
+    overflow-y: auto;
+    z-index: 1050;
+}
+
+.map-marker-swatch {
+    display: inline-block;
+    width: 0.85rem;
+    height: 0.85rem;
+    border-radius: 50%;
+    border: 1px solid rgba(0, 0, 0, 0.25);
+    vertical-align: middle;
+}
+
+::deep .j4j-map-pin-icon {
+    background: transparent;
+    border: none;
+}
+

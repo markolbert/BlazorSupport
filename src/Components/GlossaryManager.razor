@@ -1,0 +1,426 @@
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.Extensions.DependencyInjection
+
+@typeparam TDbContext where TDbContext : DbContext, IGlossaryDbContext
+
+@inject IDbContextFactory<TDbContext> DbFactory
+@inject IServiceProvider Services
+
+@if (!_glossaryEnabled)
+{
+    <div class="alert alert-warning">
+        The glossary feature is not currently enabled.
+    </div>
+    return;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h3 class="mb-0">Glossary Phrases</h3>
+        <div class="small text-muted">
+            Curated phrases and aliases automatically become clickable popup definitions in blog posts (first occurrence per post).
+        </div>
+    </div>
+    @if (!_showForm)
+    {
+        <button type="button"
+                class="btn btn-primary"
+                @onclick="@BeginAdd">
+            Add Phrase
+        </button>
+    }
+</div>
+
+@if (!string.IsNullOrEmpty(_statusMessage))
+{
+    <div class="alert @(_statusIsError ? "alert-danger" : "alert-success") alert-dismissible fade show" role="alert">
+        @_statusMessage
+        <button type="button"
+                class="btn-close"
+                aria-label="Close"
+                @onclick="@(() => _statusMessage = null)"></button>
+    </div>
+}
+
+@if (_showForm)
+{
+    <div class="card mb-4">
+        <div class="card-header fw-semibold">
+            @(_editingId.HasValue ? "Edit Phrase" : "New Phrase")
+        </div>
+        <div class="card-body">
+            <div class="mb-3">
+                <label for="glossaryPhrase" class="form-label small fw-semibold">
+                    Phrase <span class="text-danger">*</span>
+                </label>
+                <input id="glossaryPhrase"
+                       type="text"
+                       maxlength="200"
+                       class="form-control @(_phraseError is not null ? "is-invalid" : string.Empty)"
+                       placeholder="e.g. quantitative easing"
+                       @bind="_phrase" />
+                @if (_phraseError is not null)
+                {
+                    <div class="invalid-feedback">@_phraseError</div>
+                }
+                else
+                {
+                    <div class="form-text text-end">@(_phrase.Length) / 200</div>
+                }
+            </div>
+
+            <div class="mb-3">
+                <label for="glossaryAliases" class="form-label small fw-semibold">Aliases</label>
+                <input id="glossaryAliases"
+                       type="text"
+                       maxlength="500"
+                       class="form-control"
+                       placeholder="Optional comma-separated variations (e.g. QE, quantitative-easing)"
+                       @bind="_aliases" />
+                <div class="form-text text-end">@(_aliases?.Length ?? 0) / 500</div>
+            </div>
+
+            <div class="mb-3">
+                <label for="glossaryDescription" class="form-label small fw-semibold">
+                    Description (HTML allowed, sanitized on save) <span class="text-danger">*</span>
+                </label>
+                <textarea id="glossaryDescription"
+                          rows="4"
+                          class="form-control @(_descriptionError is not null ? "is-invalid" : string.Empty)"
+                          placeholder="Short definition or explanation (supports basic HTML like &lt;strong&gt;, &lt;em&gt;, &lt;a&gt;)."
+                          @bind="_description"></textarea>
+                @if (_descriptionError is not null)
+                {
+                    <div class="invalid-feedback">@_descriptionError</div>
+                }
+            </div>
+
+            <div class="d-flex justify-content-end gap-2">
+                <button type="button"
+                        class="btn btn-outline-secondary"
+                        disabled="@_isSaving"
+                        @onclick="@CancelForm">
+                    Cancel
+                </button>
+                <button type="button"
+                        class="btn btn-primary"
+                        disabled="@_isSaving"
+                        @onclick="@SaveAsync">
+                    @(_editingId.HasValue ? "Update Phrase" : "Save Phrase")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+<div class="input-group input-group-sm mb-3">
+    <input type="text"
+           class="form-control"
+           placeholder="Search phrases, aliases, or descriptions..."
+           @bind="_searchTerm"
+           @bind:event="oninput" />
+    @if (!string.IsNullOrEmpty(_searchTerm))
+    {
+        <button type="button"
+                class="btn btn-outline-secondary"
+                @onclick="@(() => _searchTerm = string.Empty)">
+            Clear
+        </button>
+    }
+</div>
+
+@if (_isLoading)
+{
+    <p class="text-muted">Loading glossary phrases...</p>
+}
+else if (_entries.Count == 0)
+{
+    <div class="alert alert-info">
+        No glossary phrases defined yet. Click <strong>Add Phrase</strong> to create the first one.
+    </div>
+}
+else if (FilteredEntries.Count == 0)
+{
+    <div class="alert alert-secondary">
+        No phrases match "@_searchTerm".
+    </div>
+}
+else
+{
+    <div class="vstack gap-2">
+        @foreach (var entry in FilteredEntries)
+        {
+            <div class="card" @key="entry.Id">
+                <div class="card-body py-2 px-3">
+                    <div class="d-flex justify-content-between align-items-start gap-3">
+                        <div class="flex-grow-1 min-w-0">
+                            <div class="fw-semibold">@entry.Phrase</div>
+                            @if (!string.IsNullOrWhiteSpace(entry.Aliases))
+                            {
+                                <div class="d-flex flex-wrap gap-1 my-1">
+                                    @foreach (var alias in SplitAliases(entry.Aliases))
+                                    {
+                                        <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle">
+                                            @alias
+                                        </span>
+                                    }
+                                </div>
+                            }
+                            <div class="small text-muted">
+                                @((MarkupString)BlogHtmlSanitizer.Sanitize(entry.Description))
+                            </div>
+                        </div>
+
+                        <div class="d-flex gap-1 flex-shrink-0">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-primary"
+                                    disabled="@_isSaving"
+                                    @onclick="@(() => BeginEdit(entry))">
+                                Edit
+                            </button>
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-danger"
+                                    disabled="@_isSaving"
+                                    @onclick="@(() => DeleteAsync(entry))">
+                                Delete
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private readonly List<GlossaryEntry> _entries = [];
+    private bool _glossaryEnabled = true;
+    private bool _isLoading = true;
+    private bool _isSaving;
+    private bool _showForm;
+
+    private int? _editingId;
+    private string _phrase = string.Empty;
+    private string? _aliases;
+    private string _description = string.Empty;
+
+    private string? _phraseError;
+    private string? _descriptionError;
+    private string? _statusMessage;
+    private bool _statusIsError;
+    private string _searchTerm = string.Empty;
+
+    private List<GlossaryEntry> FilteredEntries
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(_searchTerm))
+                return _entries;
+
+            var term = _searchTerm.Trim();
+            return _entries
+                .Where(e =>
+                    e.Phrase.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || (!string.IsNullOrEmpty(e.Aliases) && e.Aliases.Contains(term, StringComparison.OrdinalIgnoreCase))
+                    || BlogHtmlSanitizer.ToPlainText(e.Description).Contains(term, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var settings = Services.GetService<IGlossaryFeatureSettings>();
+        _glossaryEnabled = settings is null || settings.Enabled;
+        if (!_glossaryEnabled)
+        {
+            _isLoading = false;
+            return;
+        }
+
+        await LoadEntriesAsync();
+    }
+
+    private async Task LoadEntriesAsync()
+    {
+        _isLoading = true;
+        _entries.Clear();
+
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var items = await db.GlossaryEntries
+                .AsNoTracking()
+                .OrderBy(e => e.Phrase)
+                .ToListAsync();
+            _entries.AddRange(items);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void BeginAdd()
+    {
+        _editingId = null;
+        _phrase = string.Empty;
+        _aliases = null;
+        _description = string.Empty;
+        ClearErrors();
+        _statusMessage = null;
+        _showForm = true;
+    }
+
+    private void BeginEdit(GlossaryEntry entry)
+    {
+        _editingId = entry.Id;
+        _phrase = entry.Phrase;
+        _aliases = entry.Aliases;
+        _description = entry.Description;
+        ClearErrors();
+        _statusMessage = null;
+        _showForm = true;
+    }
+
+    private void CancelForm()
+    {
+        _showForm = false;
+        _editingId = null;
+        ClearErrors();
+    }
+
+    private async Task SaveAsync()
+    {
+        ClearErrors();
+        _statusMessage = null;
+
+        var trimmedPhrase = _phrase.Trim();
+        var sanitizedDescription = BlogHtmlSanitizer.Sanitize(_description).Trim();
+
+        if (string.IsNullOrEmpty(trimmedPhrase))
+        {
+            _phraseError = "Phrase is required.";
+        }
+        else if (trimmedPhrase.Length > 200)
+        {
+            _phraseError = "Phrase cannot exceed 200 characters.";
+        }
+
+        if (string.IsNullOrWhiteSpace(BlogHtmlSanitizer.ToPlainText(sanitizedDescription)))
+        {
+            _descriptionError = "Description is required.";
+        }
+
+        if (_phraseError is not null || _descriptionError is not null)
+            return;
+
+        _isSaving = true;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+
+            var duplicate = await db.GlossaryEntries
+                .AsNoTracking()
+                .AnyAsync(e =>
+                    e.Id != (_editingId ?? 0)
+                    && e.Phrase.ToLower() == trimmedPhrase.ToLower());
+
+            if (duplicate)
+            {
+                _phraseError = $"A glossary entry for '{trimmedPhrase}' already exists.";
+                return;
+            }
+
+            if (_editingId.HasValue)
+            {
+                var entity = await db.GlossaryEntries.FindAsync(_editingId.Value);
+                if (entity is null)
+                {
+                    _statusMessage = "Glossary entry no longer exists.";
+                    _statusIsError = true;
+                    return;
+                }
+
+                entity.Phrase = trimmedPhrase;
+                entity.Aliases = NormalizeOptional(_aliases);
+                entity.Description = sanitizedDescription;
+                entity.LastEditedUtc = DateTime.UtcNow;
+
+                await db.SaveChangesAsync();
+                _statusMessage = $"Updated '{entity.Phrase}'.";
+            }
+            else
+            {
+                var entity = new GlossaryEntry
+                {
+                    Phrase = trimmedPhrase,
+                    Aliases = NormalizeOptional(_aliases),
+                    Description = sanitizedDescription,
+                    CreatedUtc = DateTime.UtcNow
+                };
+
+                db.GlossaryEntries.Add(entity);
+                await db.SaveChangesAsync();
+                _statusMessage = $"Added '{entity.Phrase}'.";
+            }
+
+            _statusIsError = false;
+            _showForm = false;
+            _editingId = null;
+            await LoadEntriesAsync();
+        }
+        catch (DbUpdateException ex)
+        {
+            _statusMessage = $"Failed to save phrase: {ex.Message}";
+            _statusIsError = true;
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task DeleteAsync(GlossaryEntry entry)
+    {
+        _isSaving = true;
+        _statusMessage = null;
+
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var entity = await db.GlossaryEntries.FindAsync(entry.Id);
+            if (entity is null)
+            {
+                await LoadEntriesAsync();
+                return;
+            }
+
+            db.GlossaryEntries.Remove(entity);
+            await db.SaveChangesAsync();
+            _statusMessage = $"Deleted '{entry.Phrase}'.";
+            _statusIsError = false;
+            await LoadEntriesAsync();
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private void ClearErrors()
+    {
+        _phraseError = null;
+        _descriptionError = null;
+    }
+
+    private static string? NormalizeOptional(string? value)
+    {
+        var trimmed = value?.Trim();
+        return string.IsNullOrEmpty(trimmed) ? null : trimmed;
+    }
+
+    private static IEnumerable<string> SplitAliases(string raw) =>
+        raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+}
+

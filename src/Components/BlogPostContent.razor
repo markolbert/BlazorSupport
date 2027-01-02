@@ -1,0 +1,149 @@
+@using System.Reflection
+@using System.Text.Json
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+
+@typeparam TDbContext where TDbContext : DbContext
+
+@inject IDbContextFactory<TDbContext> DbFactory
+@inject IServiceProvider Services
+@inject IJSRuntime Js
+
+<div @ref="_container" class="blog-post-content">
+    @((MarkupString)_renderedHtml)
+    @if (!string.IsNullOrEmpty(_glossaryJson))
+    {
+        <script type="application/json" class="glossary-data">@((MarkupString)_glossaryJson)</script>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Html { get; set; } = string.Empty;
+
+    private ElementReference _container;
+    private IJSObjectReference? _module;
+    private bool _initialized;
+
+    private string? _lastHtml;
+    private string _renderedHtml = string.Empty;
+    private string? _glossaryJson;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (string.Equals(_lastHtml, Html, StringComparison.Ordinal))
+            return;
+
+        _lastHtml = Html;
+        _glossaryJson = null;
+
+        var sanitized = BlogHtmlSanitizer.Sanitize(Html);
+        var glossarySettings = Services.GetService<IGlossaryFeatureSettings>();
+
+        if (glossarySettings is { Enabled: false })
+        {
+            _renderedHtml = sanitized;
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (db is not IGlossaryDbContext glossaryDb)
+        {
+            _renderedHtml = sanitized;
+            return;
+        }
+
+        var entries = await glossaryDb.GlossaryEntries
+            .AsNoTracking()
+            .ToListAsync();
+
+        var matchFirstOnly = glossarySettings?.MatchFirstOccurrenceOnly ?? true;
+        var result = GlossaryHtmlProcessor.Apply(sanitized, entries, matchFirstOnly);
+        _renderedHtml = result.Html;
+
+        if (result.MatchedItems.Count > 0)
+        {
+            var map = result.MatchedItems.ToDictionary(
+                item => item.Id.ToString(),
+                item => new { phrase = item.Phrase, descriptionHtml = item.DescriptionHtml });
+
+            // Escape '<' so embedded JSON cannot prematurely close the <script> tag
+            _glossaryJson = JsonSerializer.Serialize(map).Replace("<", "\\u003c");
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        try
+        {
+            var mapsSettings = Services.GetService<IMapsFeatureSettings>();
+            var mapsOptions = mapsSettings is { Enabled: true }
+                ? new
+                {
+                    enabled = true,
+                    apiRoutePrefix = mapsSettings.ApiRoutePrefix,
+                    tileUrl = mapsSettings.TileUrl,
+                    tileAttribution = mapsSettings.TileAttribution
+                }
+                : new
+                {
+                    enabled = false,
+                    apiRoutePrefix = "/maps-api",
+                    tileUrl = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+                    tileAttribution = "&copy; OpenStreetMap contributors"
+                };
+
+            _module = await Js.InvokeAsync<IJSObjectReference>("import", GetJsModulePath());
+            await _module.InvokeVoidAsync("attachGlossaryPopups", _container);
+            await _module.InvokeVoidAsync("attachMaps", _container, mapsOptions);
+            _initialized = true;
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or JSException)
+        {
+            // Ignore disconnect or unavailable module
+        }
+    }
+
+    private static string GetJsModulePath()
+    {
+        var assembly = typeof(BlogPostContent<TDbContext>).Assembly;
+        var packageId = assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(a => a.Key == "PackageId")?.Value;
+
+        var baseName = !string.IsNullOrWhiteSpace(packageId)
+            ? packageId
+            : assembly.GetName().Name;
+
+        return $"./_content/{baseName}/Components/BlogPostContent.razor.js";
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        GC.SuppressFinalize(this);
+
+        if (_module is not null)
+        {
+            try
+            {
+                if (_initialized)
+                {
+                    await _module.InvokeVoidAsync("detachGlossaryPopups", _container);
+                    await _module.InvokeVoidAsync("detachMaps", _container);
+                }
+
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // Circuit already disconnected
+            }
+        }
+    }
+}
+

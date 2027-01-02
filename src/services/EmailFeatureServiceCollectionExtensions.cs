@@ -22,6 +22,12 @@ public static class EmailFeatureServiceCollectionExtensions
 
         if (settings.Enabled && settings.Provider != EmailProvider.None)
         {
+            if (settings.MaxEmailsPerMinute < 1)
+            {
+                throw new InvalidOperationException(
+                    $"Configuration section '{sectionName}:MaxEmailsPerMinute' must be at least 1.");
+            }
+
             switch (settings.Provider)
             {
                 case EmailProvider.Imap:
@@ -44,6 +50,9 @@ public static class EmailFeatureServiceCollectionExtensions
                     services.AddScoped<IEmailService, ExchangeEmailService>();
                     break;
             }
+
+            services.AddSingleton<IEmailBroadcastQueue, EmailBroadcastQueue>();
+            services.AddHostedService<EmailBroadcastWorker>();
         }
 
         services.AddSingleton<IEmailFeatureSettings>(settings);

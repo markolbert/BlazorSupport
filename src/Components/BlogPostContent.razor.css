@@ -1,0 +1,16 @@
+.blog-post-content {
+    display: flow-root;
+}
+
+.blog-post-content ::deep .blog-glossary-term {
+    color: var(--j4j-glossary-color, var(--bs-link-color, #0d6efd));
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+    cursor: help;
+}
+
+.blog-post-content ::deep .blog-glossary-term:hover,
+.blog-post-content ::deep .blog-glossary-term:focus-visible {
+    text-decoration-style: solid;
+    outline: none;
+}

@@ -43,7 +43,7 @@ public static class BlogHtmlSanitizer
         }
 
         sanitizer.AllowedAttributes.Clear();
-        foreach (var attr in new[] { "href", "target", "rel", "src", "alt", "title", "class", "width", "height", "colspan", "rowspan", "controls", "preload", "type", "loading" })
+        foreach (var attr in new[] { "href", "target", "rel", "src", "alt", "title", "class", "width", "height", "colspan", "rowspan", "controls", "preload", "type", "loading", "data-map-id", "data-map-title" })
         {
             sanitizer.AllowedAttributes.Add(attr);
         }

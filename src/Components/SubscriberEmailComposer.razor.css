@@ -1,0 +1,33 @@
+.email-composer-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+    padding: 0.5rem;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-bottom: 0;
+    border-radius: 0.375rem 0.375rem 0 0;
+    background-color: var(--bs-tertiary-bg, #f8f9fa);
+}
+
+.email-composer-surface {
+    min-height: 260px;
+    border-radius: 0 0 0.375rem 0.375rem;
+}
+
+::deep .ProseMirror {
+    min-height: 230px;
+    outline: none;
+}
+
+::deep .ProseMirror p:last-child {
+    margin-bottom: 0;
+}
+
+::deep .ProseMirror blockquote {
+    border-left: 3px solid var(--bs-border-color, #ced4da);
+    padding-left: 0.75rem;
+    margin-left: 0;
+    color: var(--bs-secondary-color, #6c757d);
+}
+

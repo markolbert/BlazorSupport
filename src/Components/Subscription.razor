@@ -28,15 +28,16 @@ else
 {
     <div class="card" style="max-width: 480px;">
         <div class="card-body">
+            <p class="mb-2">Choose whether to receive email notices from this site.</p>
             <p class="mb-3">
                 Current status:
                 @if (_isSubscriber)
                 {
-                    <span class="badge bg-success">Subscribed</span>
+                    <span class="badge bg-success">Subscribed to email notices</span>
                 }
                 else
                 {
-                    <span class="badge bg-secondary">Not Subscribed</span>
+                    <span class="badge bg-secondary">Not subscribed to email notices</span>
                 }
             </p>
 
@@ -44,7 +45,7 @@ else
                     class="btn @(_isSubscriber ? "btn-outline-danger" : "btn-primary")"
                     disabled="@_isBusy"
                     @onclick="@ToggleSubscriptionAsync">
-                @(_isSubscriber ? "Unsubscribe" : "Subscribe")
+                @(_isSubscriber ? "Unsubscribe from Email Notices" : "Subscribe to Email Notices")
             </button>
         </div>
     </div>
@@ -116,7 +117,9 @@ else
 
             _user = target;
             _isSubscriber = grant;
-            _statusMessage = grant ? "You are now subscribed." : "You have been unsubscribed.";
+            _statusMessage = grant
+                ? "You are now subscribed to email notices."
+                : "You have been unsubscribed from email notices.";
             _statusIsError = false;
 
             if (OnSubscriptionChanged.HasDelegate)

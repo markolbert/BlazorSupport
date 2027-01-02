@@ -366,6 +366,10 @@
                             <button type="button" class="btn btn-outline-secondary" title="Embed audio player" @onclick="@ToggleAudioBarAsync">Audio</button>
                             <button type="button" class="btn btn-outline-secondary" title="Embed PDF, text preview, or document card" @onclick="@ToggleDocBarAsync">Doc</button>
                         }
+                        @if (_mapsFeatureEnabled)
+                        {
+                            <button type="button" class="btn btn-outline-secondary" title="Insert saved map" @onclick="@ToggleMapBarAsync">Map</button>
+                        }
                     </div>
 
                     <select class="form-select form-select-sm w-auto"
@@ -720,6 +724,69 @@
                         </div>
                     </div>
                 }
+                @if (_showMapBar)
+                {
+                    <div class="card card-body bg-body-tertiary p-2 mt-2">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="small fw-semibold">Insert Saved Map</span>
+                            <button type="button"
+                                    class="btn-close"
+                                    aria-label="Close"
+                                    @onclick="@(() => _showMapBar = false)"></button>
+                        </div>
+
+                        @if (!_supportsMaps)
+                        {
+                            <div class="small text-muted">No maps store is configured for this database context.</div>
+                        }
+                        else
+                        {
+                            <div class="input-group input-group-sm mb-2">
+                                <input type="text"
+                                       class="form-control"
+                                       placeholder="Filter maps by title..."
+                                       @bind="_mapSearchTerm"
+                                       @bind:event="oninput" />
+                                @if (!string.IsNullOrEmpty(_mapSearchTerm))
+                                {
+                                    <button type="button"
+                                            class="btn btn-outline-secondary"
+                                            @onclick="@(() => _mapSearchTerm = string.Empty)">
+                                        Clear
+                                    </button>
+                                }
+                            </div>
+
+                            @if (_isLoadingMaps)
+                            {
+                                <div class="small text-muted py-2">Loading maps...</div>
+                            }
+                            else if (_savedMaps.Count == 0)
+                            {
+                                <div class="small text-muted py-2">No saved maps found. Create one in Map Manager first.</div>
+                            }
+                            else if (FilteredSavedMaps.Count == 0)
+                            {
+                                <div class="small text-muted py-2">No maps match "@_mapSearchTerm".</div>
+                            }
+                            else
+                            {
+                                <div class="list-group list-group-flush overflow-auto" style="max-height: 240px;">
+                                    @foreach (var map in FilteredSavedMaps)
+                                    {
+                                        <button type="button"
+                                                class="list-group-item list-group-item-action d-flex justify-content-between align-items-center px-2 py-2 bg-body"
+                                                @key="map.Id"
+                                                @onclick="@(() => SelectMapAsync(map))">
+                                            <span class="small fw-semibold text-truncate">@map.Title</span>
+                                            <span class="small text-muted ms-2">@map.MarkerCount marker(s)</span>
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        }
+                    </div>
+                }
             </div>
 
             <div class="form-text mb-2">
@@ -881,6 +948,20 @@
     private bool _isSaving;
 
     private bool IsEditing => EntryId.HasValue;
+    private bool _showMapBar;
+    private bool _isLoadingMaps;
+    private bool _mapsLoaded;
+    private bool _supportsMaps = true;
+    private bool _mapsFeatureEnabled = true;
+    private string _mapSearchTerm = string.Empty;
+    private readonly List<MapSummaryDto> _savedMaps = [];
+
+    private List<MapSummaryDto> FilteredSavedMaps => string.IsNullOrWhiteSpace(_mapSearchTerm)
+        ? _savedMaps
+        : _savedMaps
+            .Where(m => m.Title.Contains(_mapSearchTerm.Trim(), StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
     private bool _blogEnabled = true;
     private bool _mediaFeatureEnabled = true;
 
@@ -896,6 +977,81 @@
         if (!_mediaFeatureEnabled)
         {
             _supportsMediaLibrary = false;
+        }
+
+        var mapsSettings = Services.GetService<IMapsFeatureSettings>();
+        _mapsFeatureEnabled = mapsSettings is null || mapsSettings.Enabled;
+    }
+
+    private async Task ToggleMapBarAsync()
+    {
+        _showMapBar = !_showMapBar;
+        if (!_showMapBar)
+            return;
+
+        _showLinkBar = false;
+        _showImageBar = false;
+        _showAudioBar = false;
+        _showDocBar = false;
+
+        if (_mapsLoaded)
+            return;
+
+        _isLoadingMaps = true;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            if (db is not IMapsDbContext mapsDb)
+            {
+                _supportsMaps = false;
+                return;
+            }
+
+            _savedMaps.Clear();
+            var items = await mapsDb.MapEntries
+                .AsNoTracking()
+                .OrderBy(e => e.Title)
+                .Select(e => new MapSummaryDto(
+                    e.Id,
+                    e.Title,
+                    e.CenterLat,
+                    e.CenterLng,
+                    e.Zoom,
+                    e.HeightPx,
+                    e.Markers.Count))
+                .ToListAsync();
+
+            _savedMaps.AddRange(items);
+            _mapsLoaded = true;
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"Unable to load maps: {ex.Message}";
+            _statusIsError = true;
+        }
+        finally
+        {
+            _isLoadingMaps = false;
+        }
+    }
+
+    private async Task SelectMapAsync(MapSummaryDto map)
+    {
+        if (_module is null)
+            return;
+
+        try
+        {
+            await _module.InvokeVoidAsync("runCommand", _editorElement, "insertMap", new
+            {
+                mapId = map.Id,
+                title = map.Title
+            });
+            _showMapBar = false;
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException)
+        {
+            // Ignore
         }
     }
 

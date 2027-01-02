@@ -7,6 +7,7 @@ public sealed record EmailFeatureSettings : IEmailFeatureSettings
     public bool Enabled { get; init; } = true;
     public EmailProvider Provider { get; init; } = EmailProvider.None;
     public string? DoNotReplyEmail { get; init; }
+    public int MaxEmailsPerMinute { get; init; } = 30;
     public ImapEmailSettings? Imap { get; init; }
     public ExchangeEmailSettings? Exchange { get; init; }
 
