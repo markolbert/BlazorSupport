@@ -20,7 +20,6 @@
 #endregion
 
 using Azure.Identity;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Graph;
 using Microsoft.Graph.Models;
 using Microsoft.Graph.Users.Item.SendMail;
@@ -31,13 +30,13 @@ public class ExchangeEmailService : IEmailService
 {
     private readonly GraphServiceClient _graphClient;
 
-    public ExchangeEmailService( IConfiguration config )
+    public ExchangeEmailService( IEmailFeatureSettings settings )
     {
         // *** WARNING!!! This code should only run on the server side.
         // Do not expose your client secret in client-side Blazor code. ***
-        var tenantId = config[ "Authentication:AzureEmail:TenantId" ];
-        var clientId = config[ "Authentication:AzureEmail:ClientId" ];
-        var clientSecret = config[ "Authentication:AzureEmail:ClientSecret" ];
+        var tenantId = settings.Exchange?.TenantId;
+        var clientId = settings.Exchange?.ClientId;
+        var clientSecret = settings.Exchange?.ClientSecret;
 
         var credential = new ClientSecretCredential( tenantId, clientId, clientSecret );
         var scopes = new[] { "https://graph.microsoft.com/.default" };

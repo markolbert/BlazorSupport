@@ -45,7 +45,7 @@ else if (ChildContent is not null)
     }
 }
 
-@if (Items.Count > ItemsPerPage)
+@if (Items.Count > EffectiveItemsPerPage)
 {
     <div class="pagination">
         <div>
@@ -61,7 +61,7 @@ else if (ChildContent is not null)
             }
         </div>
 
-        @if (ShowPageIndicator)
+        @if (EffectiveShowPageIndicator)
         {
             <div class="page-indicator">
                 Page @(PageNum + 1) of @TotalPages

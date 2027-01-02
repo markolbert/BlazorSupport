@@ -2,6 +2,7 @@
 
 public interface IMediaUploadSettings
 {
+    bool Enabled { get; }
     string StoragePath { get; }
     int MaxFileCount { get; }
     long MaxFileSizeBytes { get; }

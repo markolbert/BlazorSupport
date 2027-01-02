@@ -24,6 +24,49 @@ using Microsoft.AspNetCore.Http;
 
 namespace J4JSoftware.BlazorSupport.Middleware;
 
+public sealed class MaintenanceMiddleware(
+    RequestDelegate next,
+    IMaintenanceModeSettings settings)
+{
+    public async Task InvokeAsync(HttpContext context)
+    {
+        if (settings.Enabled)
+        {
+            // Block SignalR connections to drop active users and prevent reconnections
+            if (context.Request.Path.StartsWithSegments("/_blazor"))
+            {
+                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                return;
+            }
+
+            // Allow the static maintenance page to load
+            if (context.Request.Path.Equals(settings.MaintenancePagePath, StringComparison.OrdinalIgnoreCase))
+            {
+                await next(context);
+                return;
+            }
+
+            // Allow MapStaticAssets() endpoints (CSS, JS, fonts, etc.) to execute at the end of the pipeline
+            var endpoint = context.GetEndpoint();
+
+            var isStaticAsset = (endpoint?.DisplayName?.StartsWith("StaticAsset", StringComparison.OrdinalIgnoreCase) ?? false)
+                                || Path.HasExtension(context.Request.Path.Value);
+
+            if (isStaticAsset)
+            {
+                await next(context);
+                return;
+            }
+
+            // Redirect all other traffic to the static page
+            context.Response.Redirect(settings.MaintenancePagePath);
+            return;
+        }
+
+        await next(context);
+    }
+}
+
 public class MaintenanceMiddleware<TSettings> : IDisposable
 where TSettings: SiteSettingsBase, IMaintenanceModeSupported
 {

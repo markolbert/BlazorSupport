@@ -115,6 +115,9 @@ public partial class MediaUpload<TDbContext> : ComponentBase, IAsyncDisposable
 
     protected override async Task OnInitializedAsync()
     {
+        if (!Settings.Enabled)
+            return;
+
         _showProgressBar = ShowProgressBar;
         _convertGifToWebp = ConvertGifToWebp;
 
@@ -429,4 +432,4 @@ public partial class MediaUpload<TDbContext> : ComponentBase, IAsyncDisposable
 
         _dotNetRef?.Dispose();
     }
-}
+}

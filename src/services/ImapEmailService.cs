@@ -22,16 +22,16 @@
 using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
-using Microsoft.Extensions.Configuration;
 using MimeKit;
 using MimeKit.Text;
 
 namespace J4JSoftware.BlazorSupport.Services;
 
-public class ImapEmailService( IConfiguration config) : IEmailService
+public class ImapEmailService( IEmailFeatureSettings settings ) : IEmailService
 {
-    private readonly string _mailHost = config[ "SiteSettings:MailHost" ] ?? string.Empty;
-    private readonly string _credentials = config[ "Authentication:BoilingFrogEmail" ] ?? string.Empty;
+    private readonly string _mailHost = settings.Imap?.Host ?? string.Empty;
+    private readonly int _port = settings.Imap?.Port ?? 587;
+    private readonly string _credentials = settings.Imap?.Password ?? string.Empty;
 
     // not needed but potentially interesting if you need to read email
     //
@@ -69,7 +69,7 @@ public class ImapEmailService( IConfiguration config) : IEmailService
         message.Body = new TextPart(TextFormat.Html) { Text = bodyHtml };
 
         await using var client = new SmtpClient();
-        await client.ConnectAsync(_mailHost, 587, SecureSocketOptions.StartTls);
+        await client.ConnectAsync(_mailHost, _port, SecureSocketOptions.StartTls);
         await client.AuthenticateAsync(fromEmail, _credentials);
         await client.SendAsync(new SendRequest(message));
         await client.DisconnectAsync(true);

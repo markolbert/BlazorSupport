@@ -3,6 +3,7 @@
 @using Microsoft.AspNetCore.Components.Forms
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.EntityFrameworkCore
+@using Microsoft.Extensions.DependencyInjection
 @using Microsoft.Extensions.Options
 @using Microsoft.JSInterop
 @implements IAsyncDisposable
@@ -14,6 +15,15 @@
 @inject AntiforgeryStateProvider AntiforgeryStateProvider
 @inject IOptions<AntiforgeryOptions> AntiforgeryOptions
 @inject IDbContextFactory<TDbContext> DbFactory
+@inject IServiceProvider Services
+
+@if (!_blogEnabled)
+{
+    <div class="alert alert-warning">
+        The blog feature is not currently enabled.
+    </div>
+    return;
+}
 
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center">
@@ -99,7 +109,11 @@
         <div class="mb-3">
             <label class="form-label fw-semibold">Featured Image</label>
 
-            @if (_featuredImageId.HasValue)
+            @if (!_mediaFeatureEnabled && !_featuredImageId.HasValue)
+            {
+                <div class="small text-muted">Media library is not enabled.</div>
+            }
+            else if (_featuredImageId.HasValue)
             {
                 <div class="card card-body p-2 mb-2 bg-body-tertiary">
                     <div class="d-flex flex-wrap gap-3 align-items-start">
@@ -346,9 +360,12 @@
                     <div class="btn-group btn-group-sm" role="group">
                         <button type="button" class="btn btn-outline-secondary" title="Insert/Edit link" @onclick="@ToggleLinkBar">Link</button>
                         <button type="button" class="btn btn-outline-secondary" title="Insert image URL" @onclick="@ToggleImageBar">Image</button>
-                        <button type="button" class="btn btn-outline-secondary" title="Crop selected image" @onclick="@OpenCropPanelAsync">Crop</button>
-                        <button type="button" class="btn btn-outline-secondary" title="Embed audio player" @onclick="@ToggleAudioBarAsync">Audio</button>
-                        <button type="button" class="btn btn-outline-secondary" title="Embed PDF, text preview, or document card" @onclick="@ToggleDocBarAsync">Doc</button>
+                        @if (_mediaFeatureEnabled)
+                        {
+                            <button type="button" class="btn btn-outline-secondary" title="Crop selected image" @onclick="@OpenCropPanelAsync">Crop</button>
+                            <button type="button" class="btn btn-outline-secondary" title="Embed audio player" @onclick="@ToggleAudioBarAsync">Audio</button>
+                            <button type="button" class="btn btn-outline-secondary" title="Embed PDF, text preview, or document card" @onclick="@ToggleDocBarAsync">Doc</button>
+                        }
                     </div>
 
                     <select class="form-select form-select-sm w-auto"
@@ -864,6 +881,23 @@
     private bool _isSaving;
 
     private bool IsEditing => EntryId.HasValue;
+    private bool _blogEnabled = true;
+    private bool _mediaFeatureEnabled = true;
+
+    private string? EffectiveMediaUploadUrl => _mediaFeatureEnabled ? MediaUploadUrl : null;
+
+    protected override void OnInitialized()
+    {
+        var blogSettings = Services.GetService<IBlogFeatureSettings>();
+        _blogEnabled = blogSettings is null || blogSettings.Enabled;
+
+        var mediaSettings = Services.GetService<IMediaUploadSettings>();
+        _mediaFeatureEnabled = mediaSettings is null || mediaSettings.Enabled;
+        if (!_mediaFeatureEnabled)
+        {
+            _supportsMediaLibrary = false;
+        }
+    }
 
     // ReSharper disable once ClassNeverInstantiated.Local
     private sealed record HttpBlogResponse(
@@ -891,7 +925,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender)
+        if (!firstRender || !_blogEnabled)
             return;
 
         try
@@ -902,7 +936,7 @@
             await _module.InvokeVoidAsync("createEditor", _editorElement, new
             {
                 initialHtml = string.Empty,
-                mediaUploadUrl = MediaUploadUrl,
+                mediaUploadUrl = EffectiveMediaUploadUrl,
                 antiforgeryFieldName = token?.FormFieldName,
                 antiforgeryToken = token?.Value
             });

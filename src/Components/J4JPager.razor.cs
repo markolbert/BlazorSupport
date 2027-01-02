@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace J4JSoftware.BlazorSupport.Components;
 
@@ -6,21 +7,20 @@ public partial class J4JPager<TItem>
 {
     public const int DefaultItemsPerPage = 5;
 
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
     [Parameter]
     public List<TItem> Items { get; set; } = [];
 
     [Parameter]
-    public int ItemsPerPage
-    {
-        get;
-        set => field = value <= 0 ? DefaultItemsPerPage : value;
-    } = DefaultItemsPerPage;
+    public int? ItemsPerPage { get; set; }
 
     [Parameter]
     public int PageNum { get; set; }
 
     [Parameter]
-    public bool ShowPageIndicator { get; set; } = true;
+    public bool? ShowPageIndicator { get; set; }
 
     [Parameter]
     public RenderFragment<TItem>? ChildContent { get; set; }
@@ -37,11 +37,28 @@ public partial class J4JPager<TItem>
     [Parameter]
     public EventCallback<int> PageNumChanged { get; set; }
 
-    private int LastPage => (Items.Count - 1) / ItemsPerPage;
+    private int EffectiveItemsPerPage
+    {
+        get
+        {
+            var configured = ItemsPerPage
+                ?? Services?.GetService<IPagerFeatureSettings>()?.DefaultItemsPerPage
+                ?? DefaultItemsPerPage;
+
+            return configured <= 0 ? DefaultItemsPerPage : configured;
+        }
+    }
+
+    private bool EffectiveShowPageIndicator =>
+        ShowPageIndicator
+        ?? Services?.GetService<IPagerFeatureSettings>()?.ShowPageIndicator
+        ?? true;
+
+    private int LastPage => (Items.Count - 1) / EffectiveItemsPerPage;
     private int TotalPages => LastPage + 1;
 
     private IEnumerable<TItem> CurrentPageItems =>
-        Items.Skip(PageNum * ItemsPerPage).Take(ItemsPerPage);
+        Items.Skip(PageNum * EffectiveItemsPerPage).Take(EffectiveItemsPerPage);
 
     protected override void OnParametersSet()
     {

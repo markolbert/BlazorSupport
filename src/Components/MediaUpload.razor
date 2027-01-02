@@ -4,6 +4,14 @@
 
 @typeparam TDbContext where TDbContext : DbContext, IMediaAssetDbContext
 
+@if (!Settings.Enabled)
+{
+    <div class="alert alert-warning">
+        The media upload feature is not currently enabled.
+    </div>
+    return;
+}
+
 @if (EffectiveOfferUploadOptions)
 {
     <div class="card mb-4">

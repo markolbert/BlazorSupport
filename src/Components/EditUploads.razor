@@ -1,10 +1,20 @@
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.EntityFrameworkCore
+@using Microsoft.Extensions.DependencyInjection
 
 @typeparam TDbContext where TDbContext : DbContext, IMediaAssetDbContext
 
 @inject IDbContextFactory<TDbContext> DbFactory
 @inject NavigationManager NavigationManager
+@inject IServiceProvider Services
+
+@if (!_mediaEnabled)
+{
+    <div class="alert alert-warning">
+        The media upload feature is not currently enabled.
+    </div>
+    return;
+}
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <div>
@@ -208,6 +218,7 @@ else
 
     private readonly List<EditableMediaItem> _items = [];
     private HashSet<int> _filterIds = [];
+    private bool _mediaEnabled = true;
     private bool _isLoading = true;
     private bool _isSaving;
     private string? _globalMessage;
@@ -215,6 +226,14 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
+        var mediaSettings = Services.GetService<IMediaUploadSettings>();
+        _mediaEnabled = mediaSettings is null || mediaSettings.Enabled;
+        if (!_mediaEnabled)
+        {
+            _isLoading = false;
+            return;
+        }
+
         _filterIds = ParseIds(IdsQuery);
         await LoadAssetsAsync();
     }
