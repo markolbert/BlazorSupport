@@ -155,7 +155,16 @@ else
 
                             @if (!string.IsNullOrWhiteSpace(entry.Title))
                             {
-                                <h5 class="card-title mb-2">@entry.Title</h5>
+                                @if (!string.IsNullOrWhiteSpace(ViewUrl))
+                                {
+                                    <h5 class="card-title mb-2">
+                                        <a href="@BuildViewLink(entry.Id)" class="text-decoration-none">@entry.Title</a>
+                                    </h5>
+                                }
+                                else
+                                {
+                                    <h5 class="card-title mb-2">@entry.Title</h5>
+                                }
                             }
 
                             <p class="card-text text-muted mb-2" style="white-space: pre-wrap;">@GetContentPreview(entry.Content)</p>
@@ -200,6 +209,9 @@ else
 
     [Parameter]
     public string EditUrl { get; set; } = "/blog/edit";
+
+    [Parameter]
+    public string? ViewUrl { get; set; }
 
     [Parameter]
     public string MediaUrlPrefix { get; set; } = "/media";
@@ -330,6 +342,8 @@ else
     }
 
     private string BuildEditLink(int id) => $"{EditUrl.TrimEnd('/')}/{id}";
+
+    private string BuildViewLink(int id) => $"{ViewUrl!.TrimEnd('/')}/{id}";
 
     private string GetContentPreview(string content)
     {
